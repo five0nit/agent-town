@@ -41,16 +41,18 @@
 
 ## Phase 3 — Live telemetry and Telegram reactions
 
+### In progress
+- Added runtime office-event log + API endpoint at `app/api/office-events/route.ts`.
+- Added event normalizer/mappers in `lib/officeEvents.ts`.
+- Added client polling bridge in `lib/hooks/useOfficeTelemetry.ts`.
+- Added seat-level scene reactions for bubbles + emotes in `SceneEventBridge.ts`.
+- Added local demo injector script `scripts/demo-office-event.mjs`.
+
+### Remaining
 1. Add local agent-status adapter from Hermes/local logs or status files.
-2. Add Telegram event normalizer for:
-   - message received
-   - message sent
-   - mention
-   - handoff
-   - waiting
-   - idle
-3. Map normalized events to office reactions.
-4. Add summary HUD counts for active/warning/stalled agents.
+2. Extend Telegram event normalizer for real inbound gateway/team-sync sources.
+3. Add stale/offline detection and richer degraded-state heuristics.
+4. Add per-chat/per-thread attribution once real event sources are live.
 
 ## Success criteria
 

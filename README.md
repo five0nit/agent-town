@@ -2,6 +2,20 @@
 
 # Telegram Agent Office
 
+Telegram-first pixel office for visualizing Mike's rostered agents, status changes, and Telegram-triggered reactions.
+
+## Demo event injection
+
+Write a local office event into the runtime log and let the UI pick it up:
+
+```bash
+node scripts/demo-office-event.mjs telegram_mention Backup "Mike pinged for review"
+node scripts/demo-office-event.mjs agent_waiting Tony "Waiting on second-pass approval"
+node scripts/demo-office-event.mjs agent_error hermesAEH "Gateway dropped"
+```
+
+The runtime log lives at `~/.telegram-agent-office/office-events.jsonl` by default.
+
 ### A playable world where AI agents live, work, and collaborate
 
 Your agents deserve more than a terminal. Give them an office, a town, and eventually, a world.

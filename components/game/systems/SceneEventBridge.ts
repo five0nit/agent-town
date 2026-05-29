@@ -71,6 +71,27 @@ export function initSceneEventBridge(
   );
 
   unsubs.push(
+    gameEvents.on("agent-bubble", (seatId, text, ttl) => {
+      const worker = workerManager.findBySeatId(seatId);
+      if (worker) worker.showBubble(text, ttl ?? 5000);
+    }),
+  );
+
+  unsubs.push(
+    gameEvents.on("agent-emote", (seatId, emoteKey) => {
+      const worker = workerManager.findBySeatId(seatId);
+      if (worker) worker.showEmote(emoteKey);
+    }),
+  );
+
+  unsubs.push(
+    gameEvents.on("agent-emote-clear", (seatId) => {
+      const worker = workerManager.findBySeatId(seatId);
+      if (worker) worker.hideEmote();
+    }),
+  );
+
+  unsubs.push(
     gameEvents.on("task-completed", (runId) => {
       const worker = workerManager.runWorkerMap.get(runId);
       if (worker) {

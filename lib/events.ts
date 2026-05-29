@@ -13,6 +13,9 @@ export interface GameEventMap {
   "task-bound": [taskId: string, runId: string];
   "task-staged": [taskId: string, stage: "queued" | "returning", seatId?: string];
   "task-bubble": [runId: string, text: string, ttl: number];
+  "agent-bubble": [seatId: string, text: string, ttl: number];
+  "agent-emote": [seatId: string, emoteKey: string];
+  "agent-emote-clear": [seatId: string];
   "task-aborted": [runId: string];
   "task-completed": [runId: string];
   "task-failed": [runId: string];

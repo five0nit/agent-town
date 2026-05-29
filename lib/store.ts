@@ -39,6 +39,7 @@ import {
 import { useGateway } from "./hooks/useGateway";
 import { useSession } from "./hooks/useSession";
 import { useTaskRouter } from "./hooks/useTaskRouter";
+import { useOfficeTelemetry } from "./hooks/useOfficeTelemetry";
 import { getAgentProvider, getDefaultGatewayUrl } from "./utils";
 
 // ── Context ────────────────────────────────────────────
@@ -122,6 +123,8 @@ export function StudioProvider({ children }: { children: ReactNode }) {
     runActors: gateway.runActorRef,
     nextTaskId: () => `aw_task_${++taskCounterRef.current}_${Date.now()}`,
   });
+
+  useOfficeTelemetry({ dispatch: dispatchRef, seats: seatsRef });
 
   // ── Bootstrap: restore persisted state + auto-connect ──
   const inflightTaskIdsRef = useRef<string[]>([]);
