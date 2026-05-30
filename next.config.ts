@@ -1,6 +1,12 @@
 import type { NextConfig } from "next";
 
 const extraConnectSrc = process.env.CSP_CONNECT_SRC ?? "";
+const standaloneBuild = process.env.BUILD_STANDALONE === "1";
+const normalizedBasePath = (() => {
+  const raw = process.env.BASE_PATH?.trim();
+  if (!raw || raw === "/") return "";
+  return (raw.startsWith("/") ? raw : `/${raw}`).replace(/\/+$/, "");
+})();
 
 const securityHeaders = [
   {
@@ -28,9 +34,16 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
-  output: "standalone",
+  output: standaloneBuild ? "standalone" : undefined,
+  devIndicators: false,
+  basePath: normalizedBasePath || undefined,
+  assetPrefix: normalizedBasePath || undefined,
+  turbopack: {
+    root: __dirname,
+  },
   env: {
     NEXT_PUBLIC_AGENT_PROVIDER: process.env.AGENT_PROVIDER ?? "openclaw",
+    NEXT_PUBLIC_BASE_PATH: normalizedBasePath,
   },
   async headers() {
     return [

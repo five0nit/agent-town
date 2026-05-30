@@ -1,4 +1,8 @@
 import { gameEvents } from "@/lib/events";
+import {
+  getOfficeHandoffWaypoint,
+  resolveOfficeHandoffParticipants,
+} from "@/lib/officeEventReactions";
 import type { WorkerManager } from "./WorkerManager";
 import type { InteractionManager } from "./InteractionManager";
 
@@ -74,6 +78,45 @@ export function initSceneEventBridge(
     gameEvents.on("agent-bubble", (seatId, text, ttl) => {
       const worker = workerManager.findBySeatId(seatId);
       if (worker) worker.showBubble(text, ttl ?? 5000);
+    }),
+  );
+
+  unsubs.push(
+    gameEvents.on("agent-react", (seatId, event, ttl) => {
+      const worker = workerManager.findBySeatId(seatId);
+      if (!worker) return;
+
+      const handoff = resolveOfficeHandoffParticipants(event);
+      if (handoff) {
+        const fromWorker = workerManager.findByRosterKey(handoff.fromRosterKey);
+        const toWorker = workerManager.findByRosterKey(handoff.toRosterKey) ?? worker;
+        if (fromWorker && toWorker && fromWorker.seatId !== toWorker.seatId) {
+          const target = getOfficeHandoffWaypoint(
+            toWorker.homeX,
+            toWorker.homeY,
+            toWorker.initialFacing,
+          );
+          const reacted = fromWorker.reactToHandoffTarget(
+            target,
+            event.message ?? "Telegram handoff",
+            ttl ?? 4500,
+          );
+          if (reacted) {
+            toWorker.showEmote("emote:alert");
+            return;
+          }
+        }
+      }
+
+      const reacted = worker.reactToOfficeEvent(event, ttl ?? 4500);
+      if (!reacted) worker.showBubble(event.message ?? "Telegram activity", ttl ?? 4500);
+    }),
+  );
+
+  unsubs.push(
+    gameEvents.on("agent-scene-fx", (seatId, fx) => {
+      const worker = workerManager.findBySeatId(seatId);
+      if (worker) worker.triggerSceneFx(fx);
     }),
   );
 

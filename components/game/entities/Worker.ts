@@ -10,6 +10,13 @@ import {
   EMOTE_Y_OFFSET,
   BUBBLE_Y_OFFSET,
 } from "@/lib/constants";
+import type { AgentSignalFlag, SeatState } from "@/types/game";
+import type { OfficeEvent } from "@/lib/officeEvents";
+import type { OfficeEventSceneFxSpec } from "@/lib/officeEventSceneFx";
+import {
+  getOfficeReactionWaypoint,
+  shouldAnimateOfficeEventReaction,
+} from "@/lib/officeEventReactions";
 
 // Sub-modules
 import type { WorkerCtx, WorkerStatus, QueuedTask, POI } from "./worker/types";
@@ -45,6 +52,7 @@ export class Worker implements WorkerCtx {
   readonly seatId: string;
   readonly label: string;
   readonly spriteKey: string;
+  readonly avatarKey?: string;
   readonly homeX: number;
   readonly homeY: number;
   readonly scene: Phaser.Scene;
@@ -83,9 +91,18 @@ export class Worker implements WorkerCtx {
   private nameTag: Phaser.GameObjects.Text;
   private taskStatusText: Phaser.GameObjects.Text;
   private statusDot: Phaser.GameObjects.Arc;
+  private deskPulse: Phaser.GameObjects.Ellipse;
+  private deskPulseTween: Phaser.Tweens.Tween | null = null;
+  private sceneBeacon: Phaser.GameObjects.Ellipse;
+  private sceneBeaconTween: Phaser.Tweens.Tween | null = null;
+  private runtimeTaskSnippet: string | null = null;
+  private runtimeSignalFlags: AgentSignalFlag[] = [];
+  private rosterKey?: string;
   private emoteSprite: Phaser.GameObjects.Sprite | null = null;
+  private avatarPortrait: Phaser.GameObjects.Image | null = null;
   private currentEmoteKey: string | null = null;
   private initTimer: Phaser.Time.TimerEvent | null = null;
+  private officeReactionTimer: Phaser.Time.TimerEvent | null = null;
   private paused = false;
   private savedVx = 0;
   private savedVy = 0;
@@ -97,12 +114,14 @@ export class Worker implements WorkerCtx {
     spriteKey: string,
     seatId: string,
     label: string,
+    avatarKey?: string,
     facing: Direction = "up",
   ) {
     this.scene = scene;
     this.seatId = seatId;
     this.label = label;
     this.spriteKey = spriteKey;
+    this.avatarKey = avatarKey;
     this.facing = facing;
     this.initialFacing = facing;
     this.homeX = x;
@@ -120,6 +139,14 @@ export class Worker implements WorkerCtx {
     body.mass = 999;
 
     this.sprite.anims.play(`${spriteKey}:idle-${facing}`);
+
+    this.deskPulse = scene.add.ellipse(x, y + 10, 34, 18, 0x111827, 0.14);
+    this.deskPulse.setDepth(3);
+    this.deskPulse.setVisible(false);
+
+    this.sceneBeacon = scene.add.ellipse(x, y + 10, 26, 12, 0x38bdf8, 0.2);
+    this.sceneBeacon.setDepth(4);
+    this.sceneBeacon.setVisible(false);
 
     const nameY = y + FRAME_HEIGHT / 2 + 2;
     this.nameTag = scene.add
@@ -152,6 +179,7 @@ export class Worker implements WorkerCtx {
 
     this.bubble = new ChatBubble(scene);
     this.initEmoteSprite();
+    this.initAvatarPortrait(avatarKey);
 
     const initialDelay = Phaser.Math.Between(WANDER_INITIAL_MIN, WANDER_INITIAL_MAX);
     this.initTimer = scene.time.delayedCall(initialDelay, () => {
@@ -175,6 +203,31 @@ export class Worker implements WorkerCtx {
     this.emoteSprite.setVisible(false);
 
     this.registerEmoteAnims();
+  }
+
+  private isCompactMobile() {
+    return this.scene.scale.width <= 900;
+  }
+
+  private getAvatarLayout() {
+    const compact = this.isCompactMobile();
+    return compact
+      ? { xOffset: -20, yOffset: -FRAME_HEIGHT / 2 - 18, scale: 0.15, alpha: 0.94 }
+      : { xOffset: -10, yOffset: -FRAME_HEIGHT / 2 - 14, scale: 0.18, alpha: 0.97 };
+  }
+
+  private initAvatarPortrait(avatarKey?: string) {
+    if (!avatarKey || !this.scene.textures.exists(avatarKey)) return;
+
+    const layout = this.getAvatarLayout();
+    this.avatarPortrait = this.scene.add.image(
+      this.sprite.x + layout.xOffset,
+      this.sprite.y + layout.yOffset,
+      avatarKey,
+    );
+    this.avatarPortrait.setDepth(21);
+    this.avatarPortrait.setScale(layout.scale);
+    this.avatarPortrait.setAlpha(layout.alpha);
   }
 
   private registerEmoteAnims() {
@@ -269,6 +322,73 @@ export class Worker implements WorkerCtx {
     }
   }
 
+  private applyDeskFx(flags: AgentSignalFlag[]) {
+    const priority = flags.includes("stuck_process")
+      ? "stuck_process"
+      : flags.includes("delayed_stream")
+        ? "delayed_stream"
+        : flags.includes("high_context")
+          ? "high_context"
+          : flags.includes("alert")
+            ? "alert"
+            : null;
+
+    if (!priority) {
+      this.deskPulse.setVisible(false);
+      this.sprite.clearTint();
+      this.nameTag.setBackgroundColor("rgba(0,0,0,0.7)");
+      if (this.deskPulseTween) {
+        this.deskPulseTween.stop();
+        this.deskPulseTween = null;
+      }
+      return;
+    }
+
+    const palette: Record<AgentSignalFlag, { color: number; alpha: number; tag: string }> = {
+      alert: { color: 0xfacc15, alpha: 0.26, tag: "rgba(250,204,21,0.28)" },
+      high_context: { color: 0xfb923c, alpha: 0.3, tag: "rgba(251,146,60,0.3)" },
+      delayed_stream: { color: 0x38bdf8, alpha: 0.28, tag: "rgba(56,189,248,0.3)" },
+      stuck_process: { color: 0xef4444, alpha: 0.34, tag: "rgba(239,68,68,0.34)" },
+    };
+    const tone = palette[priority];
+    this.deskPulse.setFillStyle(tone.color, tone.alpha);
+    this.deskPulse.setVisible(true);
+    this.sprite.setTint(tone.color);
+    this.nameTag.setBackgroundColor(tone.tag);
+
+    if (this.deskPulseTween) {
+      this.deskPulseTween.stop();
+      this.deskPulseTween = null;
+    }
+    this.deskPulse.setScale(1);
+    this.deskPulseTween = this.scene.tweens.add({
+      targets: this.deskPulse,
+      scaleX: 1.18,
+      scaleY: 1.18,
+      alpha: Math.min(tone.alpha + 0.12, 0.5),
+      duration: priority === "stuck_process" ? 380 : priority === "alert" ? 520 : 760,
+      yoyo: true,
+      repeat: -1,
+      ease: "Sine.easeInOut",
+    });
+  }
+
+  applySeatRuntime(
+    seat: Pick<SeatState, "status" | "taskSnippet" | "signalFlags" | "agentConfig">,
+  ) {
+    this.runtimeTaskSnippet = seat.taskSnippet ?? null;
+    this.runtimeSignalFlags = seat.signalFlags ?? [];
+    this.rosterKey =
+      seat.agentConfig?.rosterKey ?? seat.agentConfig?.profile ?? seat.agentConfig?.telegramBot;
+
+    if (seat.status === "failed") this.setStatus("failed");
+    else if (seat.status === "done") this.setStatus("done");
+    else if (seat.status === "running" || seat.status === "returning") this.setStatus("working");
+    else this.setStatus("idle");
+
+    this.applyDeskFx(this.runtimeSignalFlags);
+  }
+
   // ── Delegated: Movement ───────────────────────────────
 
   navigateTo(x: number, y: number, facePoi?: { x: number; y: number }) {
@@ -324,6 +444,114 @@ export class Worker implements WorkerCtx {
     this.bubble.show(message, bubbleX, bubbleY, ttl);
   }
 
+  triggerSceneFx(fx: OfficeEventSceneFxSpec) {
+    if (this.sceneBeaconTween) {
+      this.sceneBeaconTween.stop();
+      this.sceneBeaconTween = null;
+    }
+
+    this.sceneBeacon.setPosition(this.sprite.x, this.sprite.y + 10);
+    this.sceneBeacon.setScale(1);
+    this.sceneBeacon.setFillStyle(fx.color, fx.alpha);
+    this.sceneBeacon.setStrokeStyle(2, fx.color, Math.min(fx.alpha + 0.14, 0.5));
+    this.sceneBeacon.setAlpha(fx.alpha);
+    this.sceneBeacon.setVisible(true);
+
+    this.sceneBeaconTween = this.scene.tweens.add({
+      targets: this.sceneBeacon,
+      scaleX: fx.scale,
+      scaleY: fx.scale,
+      alpha: 0,
+      duration: fx.duration,
+      ease: "Sine.easeOut",
+      yoyo: true,
+      repeat: fx.repeats - 1,
+      onComplete: () => {
+        this.sceneBeacon.setVisible(false);
+        this.sceneBeacon.setAlpha(1);
+        this.sceneBeaconTween = null;
+      },
+    });
+  }
+
+  reactToOfficeEvent(event: OfficeEvent, ttl = 4500) {
+    if (!shouldAnimateOfficeEventReaction(event)) return false;
+    if (
+      this._status !== "idle" ||
+      this.assignedRunId ||
+      this.taskQueue.length > 0 ||
+      this.interactionLocked ||
+      this.isAwayFromDesk()
+    ) {
+      return false;
+    }
+
+    if (this.officeReactionTimer) {
+      this.officeReactionTimer.destroy();
+      this.officeReactionTimer = null;
+    }
+
+    this.stopIdleActivity();
+    this.canWander = false;
+    this.interactionLocked = true;
+
+    const reaction = getOfficeReactionWaypoint(this.homeX, this.homeY, this.initialFacing);
+    this.onArrival = () => {
+      this.showBubble(event.message ?? "Telegram activity", ttl);
+      this.officeReactionTimer = this.scene.time.delayedCall(Math.max(1200, ttl), () => {
+        this.officeReactionTimer = null;
+        this.onArrival = () => {
+          this.interactionLocked = false;
+          this.canWander = true;
+          this.scheduleWander();
+        };
+        this.navigateHome();
+      });
+    };
+    this.navigateTo(reaction.x, reaction.y, reaction.faceTarget);
+    return true;
+  }
+
+  reactToHandoffTarget(
+    target: { x: number; y: number; faceTarget: { x: number; y: number } },
+    message: string,
+    ttl = 4500,
+  ) {
+    if (
+      this._status !== "idle" ||
+      this.assignedRunId ||
+      this.taskQueue.length > 0 ||
+      this.interactionLocked ||
+      this.isAwayFromDesk()
+    ) {
+      return false;
+    }
+
+    if (this.officeReactionTimer) {
+      this.officeReactionTimer.destroy();
+      this.officeReactionTimer = null;
+    }
+
+    this.stopIdleActivity();
+    this.canWander = false;
+    this.interactionLocked = true;
+
+    this.onArrival = () => {
+      this.showBubble(message, ttl);
+      this.officeReactionTimer = this.scene.time.delayedCall(Math.max(1200, ttl), () => {
+        this.officeReactionTimer = null;
+        this.onArrival = () => {
+          this.interactionLocked = false;
+          this.canWander = true;
+          this.scheduleWander();
+        };
+        this.navigateHome();
+      });
+    };
+    this.navigateTo(target.x, target.y, target.faceTarget);
+    return true;
+  }
+
   // ── Public helpers ────────────────────────────────────
 
   setPOIs(pois: POI[]) {
@@ -336,6 +564,10 @@ export class Worker implements WorkerCtx {
 
   canInteract() {
     return !this.interactionLocked;
+  }
+
+  matchesRosterKey(rosterKey?: string) {
+    return Boolean(rosterKey && this.rosterKey === rosterKey);
   }
 
   isAwayFromDesk() {
@@ -378,20 +610,24 @@ export class Worker implements WorkerCtx {
   update() {
     if (!this.paused) updateMovement(this);
 
+    const compact = this.isCompactMobile();
     const nameY = this.sprite.y + FRAME_HEIGHT / 2 + 2;
     this.nameTag.setPosition(this.sprite.x, nameY);
+    this.nameTag.setScale(compact ? 0.82 : 1);
     this.statusDot.setPosition(this.sprite.x - this.nameTag.width / 2 - 6, nameY + 4);
 
-    const hasTask = this.assignedRunId || this.taskQueue.length > 0;
+    const hasTask = this.assignedRunId || this.taskQueue.length > 0 || this.runtimeTaskSnippet;
     if (this.taskStatusText) {
       this.taskStatusText.setPosition(this.sprite.x, nameY + 12);
-      if (hasTask) {
+      if (!compact && hasTask) {
         const parts: string[] = [];
-        if (this.currentTaskMessage) {
+        const activeSnippet = this.currentTaskMessage ?? this.runtimeTaskSnippet;
+        if (activeSnippet) {
+          const maxChars = 20;
           const snip =
-            this.currentTaskMessage.length > 20
-              ? `${this.currentTaskMessage.slice(0, 20)}...`
-              : this.currentTaskMessage;
+            activeSnippet.length > maxChars
+              ? `${activeSnippet.slice(0, maxChars)}...`
+              : activeSnippet;
           parts.push(`📋 ${snip}`);
         }
         if (this.taskQueue.length > 0) {
@@ -407,6 +643,23 @@ export class Worker implements WorkerCtx {
     if (this.emoteSprite) {
       this.emoteSprite.setPosition(this.sprite.x, this.sprite.y - FRAME_HEIGHT * EMOTE_Y_OFFSET);
     }
+
+    if (this.avatarPortrait) {
+      if (compact) {
+        this.avatarPortrait.setVisible(false);
+      } else {
+        const layout = this.getAvatarLayout();
+        this.avatarPortrait.setVisible(true);
+        this.avatarPortrait.setPosition(
+          this.sprite.x + layout.xOffset,
+          this.sprite.y + layout.yOffset,
+        );
+        this.avatarPortrait.setScale(layout.scale);
+        this.avatarPortrait.setAlpha(layout.alpha);
+      }
+    }
+
+    this.sceneBeacon.setPosition(this.sprite.x, this.sprite.y + 10);
 
     if (this.bubble) {
       this.bubble.updatePosition(this.sprite.x, this.sprite.y - FRAME_HEIGHT * BUBBLE_Y_OFFSET);
@@ -426,11 +679,29 @@ export class Worker implements WorkerCtx {
       this.taskVisualTimer.destroy();
       this.taskVisualTimer = null;
     }
+    if (this.officeReactionTimer) {
+      this.officeReactionTimer.destroy();
+      this.officeReactionTimer = null;
+    }
+    if (this.deskPulseTween) {
+      this.deskPulseTween.stop();
+      this.deskPulseTween = null;
+    }
+    if (this.sceneBeaconTween) {
+      this.sceneBeaconTween.stop();
+      this.sceneBeaconTween = null;
+    }
     if (this.emoteSprite) {
       this.emoteSprite.removeAllListeners();
       this.emoteSprite.destroy();
       this.emoteSprite = null;
     }
+    if (this.avatarPortrait) {
+      this.avatarPortrait.destroy();
+      this.avatarPortrait = null;
+    }
+    this.deskPulse.destroy();
+    this.sceneBeacon.destroy();
     this.sprite.destroy();
     this.nameTag.destroy();
     this.taskStatusText.destroy();

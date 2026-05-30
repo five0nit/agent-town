@@ -22,11 +22,31 @@ const dev = process.env.NODE_ENV !== "production";
 const port = parseInt(process.env.PORT ?? "3000", 10);
 const GATEWAY_URL = process.env.GATEWAY_URL ?? "ws://127.0.0.1:18789/";
 const AGENT_PROVIDER = process.env.AGENT_PROVIDER ?? "openclaw";
+const BASE_PATH = (() => {
+  const raw = process.env.BASE_PATH?.trim();
+  if (!raw || raw === "/") return "";
+  return (raw.startsWith("/") ? raw : `/${raw}`).replace(/\/+$/, "");
+})();
+const rawGatewayPath = "/api/gateway";
+const gatewayPath = `${BASE_PATH}/api/gateway`;
+const rawInternalDispatchPath = "/api/internal/dispatch";
+const internalDispatchPath = `${BASE_PATH}/api/internal/dispatch`;
+const rawInternalSeatSyncPath = "/api/internal/seat-sync";
+const internalSeatSyncPath = `${BASE_PATH}/api/internal/seat-sync`;
 // Expose provider to Next.js client code (compiled on-demand in dev)
 process.env.NEXT_PUBLIC_AGENT_PROVIDER = AGENT_PROVIDER;
+process.env.NEXT_PUBLIC_BASE_PATH = BASE_PATH;
 
 const app = next({ dev });
 const handle = app.getRequestHandler();
+
+function prependBasePath(url: string) {
+  if (!BASE_PATH) return url;
+  if (url === "/") return BASE_PATH;
+  if (url.startsWith(BASE_PATH)) return url;
+  if (!url.startsWith("/")) return url;
+  return `${BASE_PATH}${url}`;
+}
 
 // ── Internal dispatch endpoint for MCP tool → auggie bridge ──
 
@@ -120,13 +140,17 @@ app
   .prepare()
   .then(() => {
     const server = createServer((req, res) => {
+      if (req.url) {
+        req.url = prependBasePath(req.url);
+      }
+
       // Intercept internal API routes before Next.js
       if (AGENT_PROVIDER === "auggie") {
-        if (req.url === "/api/internal/dispatch") {
+        if (req.url === internalDispatchPath || req.url === rawInternalDispatchPath) {
           handleDispatch(req, res);
           return;
         }
-        if (req.url === "/api/internal/seat-sync") {
+        if (req.url === internalSeatSyncPath || req.url === rawInternalSeatSyncPath) {
           handleSeatSync(req, res);
           return;
         }
@@ -135,13 +159,19 @@ app
     });
 
     if (AGENT_PROVIDER === "auggie") {
-      attachAuggieBridge(server);
+      attachAuggieBridge(server, gatewayPath);
+      if (BASE_PATH) {
+        attachAuggieBridge(server, rawGatewayPath);
+      }
       log.info(`Ready on http://localhost:${port}`);
       log.info(`Provider: Auggie (bridging via auggie CLI)`);
     } else {
-      attachWsProxy(server, GATEWAY_URL);
+      attachWsProxy(server, GATEWAY_URL, gatewayPath);
+      if (BASE_PATH) {
+        attachWsProxy(server, GATEWAY_URL, rawGatewayPath);
+      }
       log.info(`Ready on http://localhost:${port}`);
-      log.info(`Gateway proxy: ws://localhost:${port}/api/gateway → ${GATEWAY_URL}`);
+      log.info(`Gateway proxy: ws://localhost:${port}${gatewayPath} → ${GATEWAY_URL}`);
     }
 
     server.listen(port);

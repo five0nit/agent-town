@@ -23,6 +23,7 @@
 # misc
 .DS_Store
 *.pem
+.tmp-canvas.png
 
 # debug
 npm-debug.log*

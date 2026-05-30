@@ -13,6 +13,8 @@ export type SeatFacing = "right" | "up" | "left" | "down";
 
 export type SeatStatus = "empty" | "returning" | "running" | "done" | "failed";
 
+export type AgentSignalFlag = "alert" | "high_context" | "delayed_stream" | "stuck_process";
+
 export type SeatType = "worker" | "agent";
 
 export type AgentSourceKind = "telegram-roster" | "local-agent" | "manual";
@@ -49,9 +51,12 @@ export interface SeatState {
   /** "worker" = tool-slot for main agent; "agent" = independent OpenClaw agent. */
   seatType: SeatType;
   roleTitle?: string;
+  officeRoom?: string;
   assigned?: boolean;
   spriteKey?: string;
   spritePath?: string;
+  avatarKey?: string;
+  avatarPath?: string;
   spawnX?: number;
   spawnY?: number;
   spawnFacing?: SeatFacing;
@@ -59,6 +64,10 @@ export interface SeatState {
   taskSnippet?: string;
   runId?: string;
   startedAt?: string;
+  lastActivityAt?: string;
+  signalBaseFlags?: AgentSignalFlag[];
+  signalFlags?: AgentSignalFlag[];
+  contextMetrics?: SessionMetrics;
   /** Present only when seatType === "agent". */
   agentConfig?: AgentConfig;
 }
@@ -124,6 +133,9 @@ export interface SessionMetrics {
   maxContextTokens?: number;
   inputTokens?: number;
   outputTokens?: number;
+  cachedInputTokens?: number;
+  cacheWriteTokens?: number;
+  cacheHitRatio?: number;
   fresh: boolean;
   model?: string;
   provider?: string;

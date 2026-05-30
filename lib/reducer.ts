@@ -19,7 +19,7 @@ import { MAX_CHAT, MAX_SESSIONS } from "./constants";
 import { WORKER_SPRITES } from "@/components/game/config/animations";
 import type { SeatDef as DiscoveredSeat } from "@/components/game/utils/MapHelpers";
 import type { PersistedSeatConfig } from "./persistence";
-import { DEFAULT_TELEGRAM_ROSTER } from "./telegramRoster";
+import { DEFAULT_TELEGRAM_OFFICE_SEAT_ROSTER } from "./telegramRoster";
 
 // ── Helpers ────────────────────────────────────────────
 
@@ -83,6 +83,10 @@ function resetSeatRuntime(seats: SeatState[]) {
     runId: undefined,
     taskSnippet: undefined,
     startedAt: undefined,
+    lastActivityAt: undefined,
+    signalBaseFlags: undefined,
+    signalFlags: undefined,
+    contextMetrics: undefined,
   }));
 }
 
@@ -103,27 +107,47 @@ export function mergeDiscoveredSeats(
     const runtime = currentById.get(seat.seatId);
     const rosterIndex = seat.index ?? index;
     const fallback = WORKER_SPRITES[rosterIndex % WORKER_SPRITES.length];
-    const rosterEntry = DEFAULT_TELEGRAM_ROSTER[rosterIndex];
+    const rosterEntry = DEFAULT_TELEGRAM_OFFICE_SEAT_ROSTER[rosterIndex];
 
     const assigned = stored?.assigned ?? Boolean(rosterEntry ?? fallback);
-    const spriteKey = stored?.spriteKey ?? fallback?.key;
-    const spritePath = stored?.spritePath ?? fallback?.path;
-    const label =
-      stored?.label ?? rosterEntry?.label ?? fallback?.label ?? `Seat ${rosterIndex + 1}`;
-    const seatType: SeatType = stored?.seatType ?? rosterEntry?.seatType ?? "worker";
-    const roleTitle =
-      stored?.roleTitle ??
-      rosterEntry?.roleTitle ??
-      (assigned ? (seatType === "agent" ? "Independent Agent" : "Worker") : undefined);
+    const rosterBacked = Boolean(rosterEntry);
+    const spriteKey = rosterBacked
+      ? (rosterEntry?.spriteKey ?? stored?.spriteKey ?? fallback?.key)
+      : (stored?.spriteKey ?? fallback?.key);
+    const spritePath = rosterBacked
+      ? (rosterEntry?.spritePath ?? stored?.spritePath ?? fallback?.path)
+      : (stored?.spritePath ?? fallback?.path);
+    const avatarKey = rosterBacked
+      ? (rosterEntry?.avatarKey ?? stored?.avatarKey ?? fallback?.avatarKey)
+      : (stored?.avatarKey ?? fallback?.avatarKey);
+    const avatarPath = rosterBacked
+      ? (rosterEntry?.avatarPath ?? stored?.avatarPath ?? fallback?.avatarPath)
+      : (stored?.avatarPath ?? fallback?.avatarPath);
+    const label = rosterBacked
+      ? (rosterEntry?.label ?? stored?.label ?? fallback?.label ?? `Seat ${rosterIndex + 1}`)
+      : (stored?.label ?? fallback?.label ?? `Seat ${rosterIndex + 1}`);
+    const seatType: SeatType = rosterBacked
+      ? (rosterEntry?.seatType ?? stored?.seatType ?? "worker")
+      : (stored?.seatType ?? "worker");
+    const roleTitle = rosterBacked
+      ? (rosterEntry?.roleTitle ??
+        stored?.roleTitle ??
+        (assigned ? (seatType === "agent" ? "Independent Agent" : "Worker") : undefined))
+      : (stored?.roleTitle ??
+        (assigned ? (seatType === "agent" ? "Independent Agent" : "Worker") : undefined));
+    const officeRoom = stored?.officeRoom;
 
     return {
       seatId: seat.seatId,
       label,
       seatType,
       roleTitle,
+      officeRoom,
       assigned,
       spriteKey: assigned ? spriteKey : undefined,
       spritePath: assigned ? spritePath : undefined,
+      avatarKey: assigned ? avatarKey : undefined,
+      avatarPath: assigned ? avatarPath : undefined,
       spawnX: seat.x,
       spawnY: seat.y,
       spawnFacing: seat.facing,
@@ -131,9 +155,12 @@ export function mergeDiscoveredSeats(
       runId: runtime?.runId,
       taskSnippet: runtime?.taskSnippet,
       startedAt: runtime?.startedAt,
+      lastActivityAt: runtime?.lastActivityAt,
+      signalBaseFlags: runtime?.signalBaseFlags,
+      signalFlags: runtime?.signalFlags,
+      contextMetrics: runtime?.contextMetrics,
       agentConfig:
-        stored?.agentConfig ??
-        (seatType === "agent" && rosterEntry?.profile
+        rosterBacked && seatType === "agent" && rosterEntry?.profile
           ? {
               agentId: rosterEntry.profile,
               rosterKey: rosterEntry.key,
@@ -151,7 +178,7 @@ export function mergeDiscoveredSeats(
                 sourceKind: "telegram-roster",
               },
             }
-          : undefined),
+          : stored?.agentConfig,
     };
   });
 }
@@ -174,7 +201,19 @@ export type Action =
   | {
       type: "PATCH_SEAT_RUNTIME";
       seatId: string;
-      patch: Partial<Pick<SeatState, "status" | "taskSnippet" | "runId" | "startedAt">>;
+      patch: Partial<
+        Pick<
+          SeatState,
+          | "status"
+          | "taskSnippet"
+          | "runId"
+          | "startedAt"
+          | "lastActivityAt"
+          | "signalBaseFlags"
+          | "signalFlags"
+          | "contextMetrics"
+        >
+      >;
     }
   | { type: "SYNC_SEATS"; seats: SeatState[] }
   | { type: "UPDATE_SEAT_CONFIG"; seatId: string; patch: Partial<SeatState> }
@@ -329,6 +368,9 @@ export function reducer(state: StudioSnapshot, action: Action): StudioSnapshot {
         runId: action.runId,
         taskSnippet: action.taskSnippet,
         startedAt: new Date().toISOString(),
+        lastActivityAt: new Date().toISOString(),
+        signalBaseFlags: undefined,
+        signalFlags: undefined,
       };
       return { ...state, seats };
     }
@@ -351,6 +393,10 @@ export function reducer(state: StudioSnapshot, action: Action): StudioSnapshot {
             runId: undefined,
             taskSnippet: undefined,
             startedAt: undefined,
+            lastActivityAt: undefined,
+            signalBaseFlags: undefined,
+            signalFlags: undefined,
+            contextMetrics: undefined,
           };
         }
         return { ...seat, status: action.status };
@@ -381,10 +427,16 @@ export function reducer(state: StudioSnapshot, action: Action): StudioSnapshot {
             next.roleTitle = undefined;
             next.spriteKey = undefined;
             next.spritePath = undefined;
+            next.avatarKey = undefined;
+            next.avatarPath = undefined;
             next.status = "empty";
             next.runId = undefined;
             next.taskSnippet = undefined;
             next.startedAt = undefined;
+            next.lastActivityAt = undefined;
+            next.signalBaseFlags = undefined;
+            next.signalFlags = undefined;
+            next.contextMetrics = undefined;
             next.agentConfig = undefined;
           }
           return next;

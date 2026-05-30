@@ -31,11 +31,13 @@ export class WorkerManager {
       seat.spriteKey,
       seatDef.seatId,
       seat.label,
+      seat.avatarKey,
       initialFacing,
     );
     worker.setPOIs(this.pois);
     worker.setPathfinder(this.pathfinder);
     worker.sprite.setCollideWorldBounds(true);
+    worker.applySeatRuntime(seat);
     return worker;
   }
 
@@ -61,7 +63,10 @@ export class WorkerManager {
       }
 
       const needsRecreate =
-        !existing || existing.spriteKey !== seat.spriteKey || existing.label !== seat.label;
+        !existing ||
+        existing.spriteKey !== seat.spriteKey ||
+        existing.label !== seat.label ||
+        existing.avatarKey !== seat.avatarKey;
 
       if (needsRecreate) {
         if (existing) {
@@ -75,6 +80,7 @@ export class WorkerManager {
         continue;
       }
 
+      existing.applySeatRuntime(seat);
       nextWorkers.push(existing);
       existingBySeatId.delete(seatDef.seatId);
     }
@@ -98,6 +104,11 @@ export class WorkerManager {
   findBySeatId(seatId?: string): Worker | null {
     if (!seatId) return null;
     return this.workers.find((worker) => worker.seatId === seatId) ?? null;
+  }
+
+  findByRosterKey(rosterKey?: string): Worker | null {
+    if (!rosterKey) return null;
+    return this.workers.find((worker) => worker.matchesRosterKey(rosterKey)) ?? null;
   }
 
   findIdle(): Worker | null {

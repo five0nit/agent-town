@@ -14,13 +14,9 @@ import {
 } from "../utils/MapHelpers";
 import { gameEvents } from "@/lib/events";
 import { createLogger } from "@/lib/logger";
-import {
-  BOSS_INTERACT_DISTANCE,
-  PF_PADDING,
-  PRESS_E_STYLE,
-  BOSS_PROMPT_OFFSET_X,
-  BOSS_PROMPT_OFFSET_Y,
-} from "@/lib/constants";
+import { DEFAULT_TELEGRAM_ROSTER } from "@/lib/telegramRoster";
+import { PF_PADDING } from "@/lib/constants";
+import { withBasePath } from "@/lib/utils";
 
 import { CameraController } from "../systems/CameraController";
 import { WorkerManager } from "../systems/WorkerManager";
@@ -39,9 +35,6 @@ function isInputFocused(): boolean {
 
 export class OfficeScene extends Phaser.Scene {
   private player!: Player;
-  private terminalZone: { x: number; y: number } | null = null;
-  private promptText: Phaser.GameObjects.Text | null = null;
-  private eKey!: Phaser.Input.Keyboard.Key;
   private terminalOpen = false;
 
   /** sessionKey -> seatId: when a character executes a task, that session binds to the character */
@@ -58,14 +51,14 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   preload() {
-    this.load.tilemapTiledJSON("office", "/maps/office2.json");
+    this.load.tilemapTiledJSON("office", withBasePath("/maps/office2.json"));
 
     this.load.once("filecomplete-tilemapJSON-office", () => {
       const cached = this.cache.tilemap.get("office");
       if (!cached?.data?.tilesets) return;
       for (const ts of cached.data.tilesets) {
         const basename = (ts.image as string).split("/").pop()!;
-        this.load.image(ts.name, `/tilesets/${basename}`);
+        this.load.image(ts.name, withBasePath(`/tilesets/${basename}`));
       }
     });
 
@@ -75,22 +68,32 @@ export class OfficeScene extends Phaser.Scene {
       this.load.image(ws.key, ws.path);
     }
 
+    for (const rosterEntry of DEFAULT_TELEGRAM_ROSTER) {
+      if (rosterEntry.avatarKey && rosterEntry.avatarPath) {
+        this.load.image(rosterEntry.avatarKey, rosterEntry.avatarPath);
+      }
+    }
+
     this.load.spritesheet(EMOTE_SHEET_KEY, EMOTE_SHEET_PATH, {
       frameWidth: EMOTE_FRAME_SIZE,
       frameHeight: EMOTE_FRAME_SIZE,
     });
 
-    this.load.spritesheet("boss-arrow", "/sprites/arrow_down_48x48.png", {
+    this.load.spritesheet("boss-arrow", withBasePath("/sprites/arrow_down_48x48.png"), {
       frameWidth: 48,
       frameHeight: 48,
     });
 
-    this.load.spritesheet("anim-cauldron", "/sprites/animated_witch_cauldron_48x48.png", {
-      frameWidth: 96,
-      frameHeight: 96,
-    });
+    this.load.spritesheet(
+      "anim-cauldron",
+      withBasePath("/sprites/animated_witch_cauldron_48x48.png"),
+      {
+        frameWidth: 96,
+        frameHeight: 96,
+      },
+    );
 
-    this.load.spritesheet("anim-door", "/sprites/animated_door_big_4_48x48.png", {
+    this.load.spritesheet("anim-door", withBasePath("/sprites/animated_door_big_4_48x48.png"), {
       frameWidth: 48,
       frameHeight: 144,
     });
@@ -182,8 +185,6 @@ export class OfficeScene extends Phaser.Scene {
     this.doorManager.initDoors();
 
     resetWanderClock();
-    this.initBossSeat(bossSpawn);
-
     this.cleanupEventBridge = initSceneEventBridge(
       this.workerManager,
       this.interactionManager,
@@ -197,29 +198,6 @@ export class OfficeScene extends Phaser.Scene {
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.cleanup());
     this.events.once(Phaser.Scenes.Events.DESTROY, () => this.cleanup());
-  }
-
-  // ── Boss seat ──────────────────────────────────────────
-
-  private initBossSeat(bossSpawn: { x: number; y: number }) {
-    this.terminalZone = { x: bossSpawn.x, y: bossSpawn.y };
-
-    this.promptText = this.add
-      .text(
-        bossSpawn.x + BOSS_PROMPT_OFFSET_X,
-        bossSpawn.y - BOSS_PROMPT_OFFSET_Y,
-        "Press E",
-        PRESS_E_STYLE as Phaser.Types.GameObjects.Text.TextStyle,
-      )
-      .setResolution(window.devicePixelRatio * 2)
-      .setOrigin(0, 0)
-      .setDepth(20)
-      .setVisible(false);
-    this.promptText.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
-
-    const kb = this.input.keyboard;
-    if (!kb) return;
-    this.eKey = kb.addKey(Phaser.Input.Keyboard.KeyCodes.E, false);
   }
 
   // ── Cleanup ────────────────────────────────────────────
@@ -254,29 +232,6 @@ export class OfficeScene extends Phaser.Scene {
     this.workerManager.updateAll();
     this.doorManager.updateDoors();
 
-    // Worker proximity + E-key interaction
-    if (this.interactionManager.updateProximity(this.eKey)) {
-      return;
-    }
-
-    // Boss terminal interaction (only when no worker is nearby)
-    if (!this.interactionManager.nearestWorker && this.terminalZone && this.promptText) {
-      const dist = Phaser.Math.Distance.Between(
-        this.player.sprite.x,
-        this.player.sprite.y,
-        this.terminalZone.x,
-        this.terminalZone.y,
-      );
-      const near = dist < BOSS_INTERACT_DISTANCE;
-      this.promptText.setVisible(near);
-
-      if (near && Phaser.Input.Keyboard.JustDown(this.eKey)) {
-        this.terminalOpen = true;
-        this.promptText.setVisible(false);
-        gameEvents.emit("open-terminal");
-      }
-    } else if (this.promptText) {
-      this.promptText.setVisible(false);
-    }
+    this.interactionManager.updateProximity();
   }
 }

@@ -14,6 +14,8 @@ const ROLE_PRESETS = [
   "Researcher",
 ];
 
+const ROOM_PRESETS = ["Launch Room", "Research Room", "Ops Room", "Client Room", "War Room"];
+
 function seatStateLabel(seat: SeatState) {
   if (!seat.assigned) return "vacant";
   if (seat.status === "empty") return "idle";
@@ -24,8 +26,10 @@ export interface SeatDetailPanelProps {
   selectedSeat: SeatState;
   effectiveName: string;
   effectiveRoleTitle: string;
+  effectiveOfficeRoom: string;
   effectiveSpriteKey: string;
   effectiveSpritePath: string;
+  effectiveAvatarPath?: string;
   effectiveSeatType: SeatType;
   effectiveAgentConfig: AgentConfig | undefined;
   busy: boolean;
@@ -35,6 +39,7 @@ export interface SeatDetailPanelProps {
   usedAgentIds: Set<string>;
   onNameChange: (value: string) => void;
   onRoleTitleChange: (value: string) => void;
+  onOfficeRoomChange: (value: string) => void;
   onSpriteSelect: (spriteKey: string, spritePath: string, spriteLabel: string) => void;
   onSelectAgent: (agent: AgentConfig) => void;
   onSave: () => void;
@@ -47,8 +52,10 @@ export default function SeatDetailPanel({
   selectedSeat,
   effectiveName,
   effectiveRoleTitle,
+  effectiveOfficeRoom,
   effectiveSpriteKey,
   effectiveSpritePath,
+  effectiveAvatarPath,
   effectiveSeatType,
   effectiveAgentConfig,
   busy,
@@ -58,6 +65,7 @@ export default function SeatDetailPanel({
   usedAgentIds,
   onNameChange,
   onRoleTitleChange,
+  onOfficeRoomChange,
   onSpriteSelect,
   onSelectAgent,
   onSave,
@@ -80,6 +88,7 @@ export default function SeatDetailPanel({
           {effectiveSpritePath ? (
             <CharacterPortrait
               spritePath={effectiveSpritePath}
+              avatarPath={effectiveAvatarPath}
               name={effectiveName || "Crew preview"}
               large
             />
@@ -221,6 +230,31 @@ export default function SeatDetailPanel({
               ))}
             </div>
           </div>
+          <div>
+            <label className="hud-panel__label">Office room</label>
+            <input
+              className="pixel-input hud-panel__input"
+              value={effectiveOfficeRoom}
+              onChange={(event) => onOfficeRoomChange(event.target.value)}
+              disabled={busy}
+              placeholder="e.g. Research Room"
+              style={{ minHeight: 0 }}
+            />
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
+              {ROOM_PRESETS.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  className="pixel-button"
+                  style={{ fontSize: 7, padding: "4px 6px" }}
+                  disabled={busy}
+                  onClick={() => onOfficeRoomChange(preset)}
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       </div>
 
@@ -230,8 +264,8 @@ export default function SeatDetailPanel({
           : effectiveSeatType === "agent"
             ? isAuggie
               ? "Agent seats are not supported with the Auggie provider. Switch to Worker mode to assign tasks."
-              : "Select an OpenClaw agent, choose a portrait, then save. Agents have their own workspace and session."
-            : "Select a portrait, set name and role, then save. Workers execute tasks from the main agent."}
+              : "Select an OpenClaw agent, choose a portrait, assign an office room, then save. Agents have their own workspace and session."
+            : "Select a portrait, set name, role, and office room, then save. Workers execute tasks from the main agent."}
       </div>
 
       <SpritePreview

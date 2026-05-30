@@ -227,7 +227,7 @@ describe("mergeDiscoveredSeats", () => {
     const result = mergeDiscoveredSeats(discovered, [], []);
     expect(result).toHaveLength(1);
     expect(result[0].seatId).toBe("s1");
-    expect(result[0].label).toBe("Tony");
+    expect(result[0].label).toBe("pB1");
     expect(result[0].seatType).toBe("agent");
     expect(result[0].spawnX).toBe(100);
     expect(result[0].spawnY).toBe(200);
@@ -238,7 +238,7 @@ describe("mergeDiscoveredSeats", () => {
   it("cycles worker sprites when roster exceeds the sprite catalog", () => {
     const discovered = [makeDiscoveredSeat({ seatId: "s5", index: 4 })];
     const result = mergeDiscoveredSeats(discovered, [], []);
-    expect(result[0].label).toBe("Aehbot1");
+    expect(result[0].label).toBe("wBmacmini");
     expect(result[0].spriteKey).toBeDefined();
     expect(result[0].spritePath).toBeDefined();
   });
@@ -255,9 +255,9 @@ describe("mergeDiscoveredSeats", () => {
       }),
     ];
     const result = mergeDiscoveredSeats(discovered, stored, []);
-    expect(result[0].label).toBe("My Custom Seat");
+    expect(result[0].label).toBe("pB1");
     expect(result[0].seatType).toBe("agent");
-    expect(result[0].roleTitle).toBe("Architect");
+    expect(result[0].roleTitle).toBe("Local Hermes lane 1");
   });
 
   it("preserves runtime state from current seats", () => {
@@ -292,7 +292,13 @@ describe("mergeDiscoveredSeats", () => {
     const agentConfig = { agentId: "agent-x", model: "gpt-4" };
     const stored = [makePersistedConfig({ seatId: "s1", agentConfig })];
     const result = mergeDiscoveredSeats(discovered, stored, []);
-    expect(result[0].agentConfig).toEqual(agentConfig);
+    expect(result[0].agentConfig).toMatchObject({
+      agentId: "pB1",
+      rosterKey: "pb1-hermes-local",
+      profile: "pB1",
+      telegramBot: "@Backupmik3bot",
+      sourceKind: "telegram-roster",
+    });
   });
 });
 

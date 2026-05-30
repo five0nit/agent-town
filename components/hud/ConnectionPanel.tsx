@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useStudio } from "@/lib/store";
 import { LS_CONFIG, STATUS_LABELS } from "@/lib/constants";
+import { getConnectionPanelSubtitle } from "@/lib/hudConnection";
 import { parseGatewayAddress, getAgentProvider } from "@/lib/utils";
 import HudFlyout from "./HudFlyout";
 
@@ -24,10 +25,17 @@ function loadSavedConfig(): { url: string; token: string } {
   return { url: DEFAULT_GATEWAY, token: DEFAULT_TOKEN };
 }
 
-export default function ConnectionPanel() {
+export default function ConnectionPanel({
+  onClose,
+  onOpenManager,
+}: {
+  onClose?: () => void;
+  onOpenManager?: () => void;
+}) {
   const { state, connect, disconnect } = useStudio();
-  const [url, setUrl] = useState(() => loadSavedConfig().url);
-  const [token, setToken] = useState(() => loadSavedConfig().token);
+  const [url, setUrl] = useState(DEFAULT_GATEWAY);
+  const [token, setToken] = useState(DEFAULT_TOKEN);
+  const [hasManualGateway, setHasManualGateway] = useState(IS_AUGGIE);
   const isConnected = state.connection === "connected";
   const isConnecting = state.connection === "connecting";
   const isAuthFailed = state.connection === "auth_failed";
@@ -35,6 +43,13 @@ export default function ConnectionPanel() {
   const isRateLimited = state.connection === "rate_limited";
 
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    const saved = loadSavedConfig();
+    setUrl(saved.url);
+    setToken(saved.token);
+    setHasManualGateway(IS_AUGGIE || Boolean(localStorage.getItem(LS_CONFIG)));
+  }, []);
 
   const handleConnect = () => {
     setError("");
@@ -59,15 +74,48 @@ export default function ConnectionPanel() {
     }
   };
 
+  const subtitle = IS_AUGGIE
+    ? `${STATUS_LABELS[state.connection]} (Auggie)`
+    : getConnectionPanelSubtitle(state.connection, state.seats, hasManualGateway);
+  const officeSubtitle = isConnected
+    ? `Connected office · ${subtitle}`
+    : `Add or reconnect an office relay · ${subtitle}`;
+
   return (
-    <HudFlyout
-      title="Connection"
-      subtitle={`${STATUS_LABELS[state.connection]}${IS_AUGGIE ? " (Auggie)" : " gateway link"}`}
-    >
+    <HudFlyout title="Offices" subtitle={officeSubtitle} onClose={onClose}>
       <div className="hud-panel__stack">
+        {!IS_AUGGIE && !hasManualGateway && (
+          <p style={{ color: "var(--pixel-muted)", fontSize: "8px" }}>
+            This office can run from local Telegram/team-sync telemetry without a live relay. Add an
+            office connection only if you want in-app task dispatch.
+          </p>
+        )}
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 8,
+            padding: "10px 12px",
+            border: "1px solid rgba(255,255,255,0.08)",
+            background: "rgba(255,255,255,0.03)",
+          }}
+        >
+          <div>
+            <div style={{ fontSize: "8px", color: "var(--pixel-muted)" }}>Office layout</div>
+            <div style={{ fontSize: "9px" }}>
+              Create separate rooms and move seats between them from Team Management.
+            </div>
+          </div>
+          {onOpenManager ? (
+            <button type="button" className="pixel-button" onClick={onOpenManager}>
+              Set up rooms
+            </button>
+          ) : null}
+        </div>
         {!IS_AUGGIE && (
           <>
-            <label className="hud-panel__label">Gateway URL</label>
+            <label className="hud-panel__label">Office relay URL</label>
             <input
               className="pixel-input hud-panel__input"
               value={url}
@@ -79,7 +127,7 @@ export default function ConnectionPanel() {
               placeholder="ws://127.0.0.1:18789"
               disabled={isConnected || isConnecting}
             />
-            <label className="hud-panel__label">Token</label>
+            <label className="hud-panel__label">Office token</label>
             <input
               className="pixel-input hud-panel__input"
               type="password"
@@ -97,7 +145,7 @@ export default function ConnectionPanel() {
         {IS_AUGGIE && !isConnected && !isConnecting && (
           <p style={{ color: "var(--pixel-muted)", fontSize: "8px" }}>
             Using Auggie CLI as agent provider. Make sure <code>auggie</code> is installed and
-            authenticated.
+            authenticated before adding this office.
           </p>
         )}
         {isAuthFailed && !error && (
@@ -123,12 +171,12 @@ export default function ConnectionPanel() {
             onClick={handleConnect}
             disabled={!url.trim()}
           >
-            Connect
+            Add office
           </button>
         ) : null}
         {isConnected ? (
           <button type="button" className="pixel-button" onClick={disconnect}>
-            Disconnect
+            Disconnect office
           </button>
         ) : null}
         {isConnecting ? (

@@ -15,6 +15,101 @@ node scripts/demo-office-event.mjs agent_error hermesAEH "Gateway dropped"
 ```
 
 The runtime log lives at `~/.telegram-agent-office/office-events.jsonl` by default.
+Set `TELEGRAM_AGENT_OFFICE_RUNTIME_DIR` to relocate both the event log and local telemetry config for an isolated local runtime.
+
+Hermes gateway activity can now be folded into `/api/office-events` by pointing a `contextSources[*].gatewayLogPath` entry at a local `gateway.log` (or by relying on the default per-profile `~/.hermes/.../logs/gateway.log` path). Inbound Telegram lines become `Inbox · ...` office events, a short synthetic `Thinking · ...` waiting event is inserted immediately after each inbound message, and `response ready` lines become `Reply ready · ...` activity bubbles for the matching roster bot.
+
+### Telegram webhook registration helper
+
+This repo includes a safe registration helper for the native Telegram ingress route at `/api/telegram-webhook/[rosterKey]`.
+
+For a stable deployment, point bots at a **durable HTTPS origin** (custom domain, Tailscale Funnel hostname, Cloudflare Tunnel hostname, etc.) that forwards directly to this app. Avoid temporary ngrok-style URLs for long-lived registrations unless you are intentionally doing short-lived testing.
+
+Default behavior is **dry-run** so you can verify the mapping before making external Telegram API calls.
+
+```bash
+# 1) Publish the app on a stable HTTPS origin.
+#    Example: https://office.example.com or https://machine-name.ts.net
+export TELEGRAM_AGENT_OFFICE_PUBLIC_BASE_URL='https://office.example.com'
+
+# 2) Set the shared Telegram secret header once.
+export TELEGRAM_AGENT_OFFICE_TELEGRAM_WEBHOOK_SECRET='replace-me'
+
+# 3) Provide bot tokens by inferred env name.
+export TELEGRAM_BOT_TOKEN_PB1_HERMES_LOCAL='123:abc'
+export TELEGRAM_BOT_TOKEN_PB2_HERMES_LOCAL='456:def'
+
+# 4) Preview what will register.
+pnpm register:webhooks
+
+# 5) Probe the public ingress directly before touching Telegram.
+curl -i "$TELEGRAM_AGENT_OFFICE_PUBLIC_BASE_URL/api/telegram-webhook/pb1-hermes-local"
+
+# Expected healthy response:
+#   HTTP/2 200
+#   {"ok":true,"ready":true,"ingress":"telegram-webhook","rosterKey":"pb1-hermes-local"}
+
+# 6) Apply once the preview and ingress probe look correct.
+pnpm register:webhooks --apply
+
+# 7) Read back Telegram's current webhook state and confirm the registered URL matches.
+pnpm register:webhooks --verify
+```
+
+Supported token lookup patterns for each roster entry are inferred from the roster key, label, profile, bot handle, and aliases. For example `pb1-hermes-local` will try names like:
+
+- `TELEGRAM_BOT_TOKEN_PB1_HERMES_LOCAL`
+- `TELEGRAM_TOKEN_PB1_HERMES_LOCAL`
+- `BOT_TOKEN_PB1_HERMES_LOCAL`
+- `TELEGRAM_BOT_TOKEN_PB1`
+- `TELEGRAM_BOT_TOKEN_BACKUPMIK3BOT`
+
+If a bot uses a different env name, pin it explicitly:
+
+```bash
+pnpm register:webhooks --only pb3-hermes-local --token-env pb3-hermes-local=CUSTOM_PB3_TOKEN --apply
+```
+
+Useful flags:
+
+- `--only pb1-hermes-local,pb2-hermes-local`: only process selected roster entries.
+- `--verify`: fetches `getWebhookInfo` for each selected bot and checks whether Telegram is already pointed at the planned URL.
+- `--secret <value>` or `--secret-env <ENV_NAME>`: override the shared secret used for `X-Telegram-Bot-Api-Secret-Token` / `setWebhook.secret_token`.
+- `--drop-pending-updates`: forwards Telegram's `drop_pending_updates=true` option during apply.
+- `--allow-unsafe-base-url`: override the guard that blocks `--apply` / `--verify` when the base URL looks local/private.
+
+The helper now validates that the base URL is a plain HTTPS origin (`https://host[:port]`) and refuses `--apply` or `--verify` against obviously non-public origins unless you explicitly override the safety guard.
+
+Missing tokens are reported as `SKIP ...` entries and do **not** crash the whole run.
+
+### `/api/office-events` contract
+
+Quick manual checks:
+
+```bash
+curl 'http://127.0.0.1:3000/api/office-events?limit=5'
+curl -X POST 'http://127.0.0.1:3000/api/office-events' \
+  -H 'content-type: application/json' \
+  -d '{"kind":"telegram_message","rosterKey":"Backup","actorLabel":"Backup","chatLabel":"Mike","message":"Inbox · Need review"}'
+
+# Optional hardening for non-demo writers:
+# export TELEGRAM_AGENT_OFFICE_EVENT_API_TOKEN=...
+# curl -X POST 'http://127.0.0.1:3000/api/office-events' \
+#   -H 'content-type: application/json' \
+#   -H "authorization: Bearer $TELEGRAM_AGENT_OFFICE_EVENT_API_TOKEN" \
+#   -d '{"kind":"agent_waiting","rosterKey":"Backup","actorLabel":"Backup","message":"Thinking · Need review"}'
+```
+
+Behavior guarantees:
+
+- `GET /api/office-events?limit=` is clamped server-side to `1..500`, and non-numeric values fall back to the default `100`.
+- `since=` is treated inclusively, so sibling events that share the exact same timestamp are still returned on the next poll.
+- Merged event reads dedupe by stable event id; if the same id appears twice, the newest payload wins.
+- `POST /api/office-events` only accepts a JSON object body.
+- If `TELEGRAM_AGENT_OFFICE_EVENT_API_TOKEN` is set, `POST /api/office-events` requires an `Authorization: Bearer token` header and returns `401` for unauthorized writers.
+- Unknown `kind` or `status` values return `400` instead of appending malformed telemetry.
+- Runtime metadata in the GET response reports the resolved JSONL log path, runtime config path, and enabled source paths for easier local debugging; disabled telemetry sources are omitted so operators only see live-wired paths.
+
 
 ### A playable world where AI agents live, work, and collaborate
 

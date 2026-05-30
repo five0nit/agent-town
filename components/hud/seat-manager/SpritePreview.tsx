@@ -6,7 +6,13 @@ import CharacterPortrait from "../CharacterPortrait";
 interface SpritePreviewProps {
   selectedSpriteKey: string;
   busy: boolean;
-  onSelectSprite: (spriteKey: string, spritePath: string, spriteLabel: string) => void;
+  onSelectSprite: (
+    spriteKey: string,
+    spritePath: string,
+    spriteLabel: string,
+    avatarKey?: string,
+    avatarPath?: string,
+  ) => void;
 }
 
 export default function SpritePreview({
@@ -23,7 +29,15 @@ export default function SpritePreview({
             key={sprite.key}
             type="button"
             className={`seat-card ${active ? "seat-card--active" : ""}`}
-            onClick={() => onSelectSprite(sprite.key, sprite.path, sprite.label)}
+            onClick={() =>
+              onSelectSprite(
+                sprite.key,
+                sprite.path,
+                sprite.label,
+                sprite.avatarKey,
+                sprite.avatarPath,
+              )
+            }
             disabled={busy}
             style={{ opacity: busy ? 0.65 : 1, cursor: busy ? "not-allowed" : "pointer" }}
           >

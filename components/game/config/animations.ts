@@ -1,3 +1,5 @@
+import { withBasePath } from "@/lib/utils";
+
 /**
  * Character spritesheet animation configuration.
  *
@@ -27,7 +29,7 @@ export interface AnimDef {
 
 // Boss character (player-controlled) — male character
 export const BOSS_SPRITE_KEY = "character_09";
-export const BOSS_SPRITE_PATH = "/characters/Premade_Character_48x48_09.png";
+export const BOSS_SPRITE_PATH = withBasePath("/characters/Premade_Character_48x48_09.png");
 
 // Keep legacy exports for Player.ts compatibility
 export const SPRITE_KEY = BOSS_SPRITE_KEY;
@@ -37,13 +39,60 @@ export interface WorkerSpriteConfig {
   key: string;
   path: string;
   label: string;
+  avatarKey?: string;
+  avatarPath?: string;
 }
 
 export const WORKER_SPRITES: WorkerSpriteConfig[] = [
-  { key: "character_02", path: "/characters/Premade_Character_48x48_02.png", label: "Alice" },
-  { key: "character_03", path: "/characters/Premade_Character_48x48_03.png", label: "Bob" },
-  { key: "character_04", path: "/characters/Premade_Character_48x48_04.png", label: "Carol" },
-  { key: "character_05", path: "/characters/Premade_Character_48x48_05.png", label: "Dave" },
+  {
+    key: "telegram-cast-superhero",
+    path: withBasePath("/characters/telegram-cast/telegram-cast-superhero.png"),
+    label: "Superhero",
+    avatarKey: "telegram-avatar-superhero",
+    avatarPath: withBasePath("/characters/telegram-portraits/superhero.png"),
+  },
+  {
+    key: "telegram-cast-astronaut-cyan",
+    path: withBasePath("/characters/telegram-cast/telegram-cast-astronaut-cyan.png"),
+    label: "Astronaut Cyan",
+    avatarKey: "telegram-avatar-astronaut-2",
+    avatarPath: withBasePath("/characters/telegram-portraits/astronaut-2.png"),
+  },
+  {
+    key: "telegram-cast-wizard",
+    path: withBasePath("/characters/telegram-cast/telegram-cast-wizard.png"),
+    label: "Wizard",
+    avatarKey: "telegram-avatar-wizard",
+    avatarPath: withBasePath("/characters/telegram-portraits/wizard.png"),
+  },
+  {
+    key: "telegram-cast-chef",
+    path: withBasePath("/characters/telegram-cast/telegram-cast-chef.png"),
+    label: "Chef",
+    avatarKey: "telegram-avatar-chef",
+    avatarPath: withBasePath("/characters/telegram-portraits/chef.png"),
+  },
+  {
+    key: "telegram-cast-builder",
+    path: withBasePath("/characters/telegram-cast/telegram-cast-builder.png"),
+    label: "Builder",
+    avatarKey: "telegram-avatar-builder",
+    avatarPath: withBasePath("/characters/telegram-portraits/builder.png"),
+  },
+  {
+    key: "telegram-cast-armor",
+    path: withBasePath("/characters/telegram-cast/telegram-cast-armor.png"),
+    label: "Armor",
+    avatarKey: "telegram-avatar-armor",
+    avatarPath: withBasePath("/characters/telegram-portraits/armor.png"),
+  },
+  {
+    key: "telegram-cast-astronaut-amber",
+    path: withBasePath("/characters/telegram-cast/telegram-cast-astronaut-amber.png"),
+    label: "Astronaut Amber",
+    avatarKey: "telegram-avatar-astronaut-1",
+    avatarPath: withBasePath("/characters/telegram-portraits/astronaut-1.png"),
+  },
 ];
 
 const directions = ["right", "up", "left", "down"] as const;

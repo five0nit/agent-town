@@ -34,6 +34,16 @@ export function buildSpriteFrames(scene: Phaser.Scene, key: string) {
   }
 }
 
+const EXTRA_WORKER_SPAWNS: SeatDef[] = [
+  {
+    seatId: "overflow-seat-1",
+    x: 648,
+    y: 462,
+    facing: "left",
+    index: 7,
+  },
+];
+
 export function parseSpawns(map: Phaser.Tilemaps.Tilemap) {
   const spawnsLayer = map.getObjectLayer("spawns");
   const fallback: { x: number; y: number; facing: Direction } = {
@@ -73,7 +83,12 @@ export function parseSpawns(map: Phaser.Tilemaps.Tilemap) {
       index,
     }));
 
-  return { bossSpawn, workerSpawns };
+  const overflowSpawns = EXTRA_WORKER_SPAWNS.map((seat, offset) => ({
+    ...seat,
+    index: workerSpawns.length + offset,
+  }));
+
+  return { bossSpawn, workerSpawns: [...workerSpawns, ...overflowSpawns] };
 }
 
 export function parsePOIs(map: Phaser.Tilemaps.Tilemap): POIDef[] {

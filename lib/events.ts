@@ -1,5 +1,7 @@
 import type { SeatState } from "@/types/game";
 import type { SeatDef } from "@/components/game/utils/MapHelpers";
+import type { OfficeEvent } from "./officeEvents";
+import type { OfficeEventSceneFxSpec } from "./officeEventSceneFx";
 import { createLogger } from "./logger";
 
 const log = createLogger("GameEventBus");
@@ -14,6 +16,8 @@ export interface GameEventMap {
   "task-staged": [taskId: string, stage: "queued" | "returning", seatId?: string];
   "task-bubble": [runId: string, text: string, ttl: number];
   "agent-bubble": [seatId: string, text: string, ttl: number];
+  "agent-react": [seatId: string, event: OfficeEvent, ttl?: number];
+  "agent-scene-fx": [seatId: string, fx: OfficeEventSceneFxSpec];
   "agent-emote": [seatId: string, emoteKey: string];
   "agent-emote-clear": [seatId: string];
   "task-aborted": [runId: string];

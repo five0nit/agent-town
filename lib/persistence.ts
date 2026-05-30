@@ -23,6 +23,7 @@ import {
   LS_SEAT_CONFIG,
   LS_BGM_VOLUME,
   LS_ONBOARDING_DONE,
+  LS_AGENT_STATUS_BOARD_COLLAPSED,
   DEFAULT_BGM_VOLUME,
   MAX_SESSIONS,
 } from "./constants";
@@ -34,9 +35,12 @@ export interface PersistedSeatConfig {
   label?: string;
   seatType?: SeatType;
   roleTitle?: string;
+  officeRoom?: string;
   assigned?: boolean;
   spriteKey?: string;
   spritePath?: string;
+  avatarKey?: string;
+  avatarPath?: string;
   agentConfig?: AgentConfig;
 }
 
@@ -130,4 +134,12 @@ export function loadOnboardingDone(): boolean {
 
 export function saveOnboardingDone() {
   lsSet(LS_ONBOARDING_DONE, true);
+}
+
+export function loadAgentStatusBoardCollapsed(): boolean {
+  return lsGet<boolean>(LS_AGENT_STATUS_BOARD_COLLAPSED, false);
+}
+
+export function saveAgentStatusBoardCollapsed(collapsed: boolean) {
+  lsSet(LS_AGENT_STATUS_BOARD_COLLAPSED, collapsed);
 }

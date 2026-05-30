@@ -49,6 +49,7 @@ export default function PhaserGame() {
         height: "100%",
         overflow: "hidden",
         imageRendering: "pixelated",
+        touchAction: "none",
       }}
     />
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useStudio } from "@/lib/store";
 import { gameEvents } from "@/lib/events";
 
@@ -10,6 +10,7 @@ export default function TerminalModal() {
   const [targetSeatId, setTargetSeatId] = useState<string | undefined>(undefined);
   const { state, assignTask, prepareSessionForSeat } = useStudio();
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const assignedSeats = useMemo(() => state.seats.filter((seat) => seat.assigned), [state.seats]);
 
   const isConnected = state.connection === "connected";
 
@@ -21,10 +22,13 @@ export default function TerminalModal() {
 
   useEffect(() => {
     const handleOpen = async (seatId?: string) => {
-      if (seatId) {
-        await prepareSessionForSeat(seatId);
+      const resolvedSeatId =
+        (seatId && assignedSeats.some((seat) => seat.seatId === seatId) ? seatId : undefined) ??
+        assignedSeats[0]?.seatId;
+      if (resolvedSeatId) {
+        await prepareSessionForSeat(resolvedSeatId);
       }
-      setTargetSeatId(seatId);
+      setTargetSeatId(resolvedSeatId);
       setOpen(true);
     };
     const unsubOpen = gameEvents.on("open-terminal", (seatId) => {
@@ -37,7 +41,7 @@ export default function TerminalModal() {
       unsubOpen();
       unsubQueue();
     };
-  }, [prepareSessionForSeat]);
+  }, [assignedSeats, prepareSessionForSeat]);
 
   // Focus input when opened
   useEffect(() => {
@@ -58,6 +62,13 @@ export default function TerminalModal() {
     document.addEventListener("keydown", handler, true);
     return () => document.removeEventListener("keydown", handler, true);
   }, [open, close]);
+
+  useEffect(() => {
+    if (!open) return;
+    if (!assignedSeats.some((seat) => seat.seatId === targetSeatId)) {
+      setTargetSeatId(assignedSeats[0]?.seatId);
+    }
+  }, [assignedSeats, open, targetSeatId]);
 
   const handleSubmit = () => {
     const trimmed = input.trim();
@@ -128,6 +139,24 @@ export default function TerminalModal() {
 
         {/* Input */}
         <div style={{ marginBottom: "12px" }}>
+          {assignedSeats.length > 0 ? (
+            <select
+              className="pixel-input"
+              value={targetSeatId ?? ""}
+              onChange={(event) => {
+                const nextSeatId = event.target.value || undefined;
+                setTargetSeatId(nextSeatId);
+              }}
+              disabled={!isConnected}
+              style={{ width: "100%", minHeight: "40px", marginBottom: "8px" }}
+            >
+              {assignedSeats.map((seat) => (
+                <option key={seat.seatId} value={seat.seatId}>
+                  {seat.label}
+                </option>
+              ))}
+            </select>
+          ) : null}
           <textarea
             ref={inputRef}
             className="pixel-input"

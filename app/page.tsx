@@ -21,7 +21,10 @@ export default function Page() {
           style={{ background: "var(--pixel-bg)" }}
         >
           {/* Game canvas — full screen background */}
-          <div className="absolute inset-0">
+          <div
+            className="absolute top-0 right-0 bottom-0"
+            style={{ left: "var(--telegram-office-sidebar-shift, 0px)" }}
+          >
             <GameErrorBoundary>
               <PhaserGame />
             </GameErrorBoundary>

@@ -11,7 +11,6 @@ import { loadOnboardingDone, loadGatewayConfig, saveOnboardingDone } from "@/lib
 import type { HudDockItem, HudPanelId } from "./HudDock";
 import TopBar from "./TopBar";
 import BottomBar from "./BottomBar";
-import AgentStatusBoard from "./AgentStatusBoard";
 import ConnectionPanel from "./ConnectionPanel";
 import ChatPanel from "./ChatPanel";
 import TaskPanel from "./TaskPanel";
@@ -19,6 +18,8 @@ import WorkerPanel from "./WorkerPanel";
 import SeatManagerModal from "./SeatManagerModal";
 import MusicControls from "./MusicControls";
 import OnboardingOverlay from "./OnboardingOverlay";
+import OfficeSidebar from "./OfficeSidebar";
+import { withBasePath } from "@/lib/utils";
 
 export default function GameHud() {
   const { state } = useStudio();
@@ -29,23 +30,19 @@ export default function GameHud() {
     () => !loadOnboardingDone() && !loadGatewayConfig(),
   );
 
-  // Auto-dismiss onboarding when connection panel opens
   useEffect(() => {
     if (showOnboarding && openPanel === "connection") {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- reacting to panel open
       setShowOnboarding(false);
       saveOnboardingDone();
     }
   }, [showOnboarding, openPanel]);
 
-  // Auto-open connection panel on auth/connection failures
   useEffect(() => {
     if (
       state.connection === "auth_failed" ||
       state.connection === "unreachable" ||
       state.connection === "rate_limited"
     ) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- reacting to connection state
       setOpenPanel("connection");
     } else if (state.connection === "connected") {
       setOpenPanel((prev) => (prev === "connection" ? null : prev));
@@ -64,33 +61,36 @@ export default function GameHud() {
       ),
     [activeSessionKey, state.chatMessages],
   );
+  const orderedTasks = useMemo(
+    () => [...state.tasks].sort((left, right) => right.createdAt.localeCompare(left.createdAt)),
+    [state.tasks],
+  );
 
-  // Top-right toolbar items (everything except chat)
   const toolItems: HudDockItem[] = useMemo(
     () => [
       {
         id: "music",
         label: "Music",
-        icon: "/ui/icons/icon-music.png",
-        iconActive: "/ui/icons/icon-music-active.png",
+        icon: withBasePath("/ui/icons/icon-music.png"),
+        iconActive: withBasePath("/ui/icons/icon-music-active.png"),
       },
       {
         id: "connection",
-        label: "Connection",
-        icon: "/ui/icons/icon-connection.png",
-        iconActive: "/ui/icons/icon-connection-active.png",
+        label: "Offices",
+        icon: withBasePath("/ui/icons/icon-connection.png"),
+        iconActive: withBasePath("/ui/icons/icon-connection-active.png"),
       },
       {
         id: "tasks",
         label: "Tasks",
-        icon: "/ui/icons/icon-tasks.png",
-        iconActive: "/ui/icons/icon-tasks-active.png",
+        icon: withBasePath("/ui/icons/icon-tasks.png"),
+        iconActive: withBasePath("/ui/icons/icon-tasks-active.png"),
       },
       {
         id: "workers",
         label: "Agents",
-        icon: "/ui/icons/icon-workers.png",
-        iconActive: "/ui/icons/icon-workers-active.png",
+        icon: withBasePath("/ui/icons/icon-workers.png"),
+        iconActive: withBasePath("/ui/icons/icon-workers-active.png"),
       },
     ],
     [],
@@ -100,56 +100,73 @@ export default function GameHud() {
     setOpenPanel((current) => (current === id ? null : id));
   }, []);
 
+  const openSeatManager = useCallback(() => {
+    setSeatManagerOpen(true);
+  }, []);
+
   const musicIconOverrides = useMemo(
-    () => (bgm.volume <= 0 ? { music: "/ui/icons/icon-music-muted.png" as string } : undefined),
+    () =>
+      bgm.volume <= 0
+        ? { music: withBasePath("/ui/icons/icon-music-muted.png") as string }
+        : undefined,
     [bgm.volume],
   );
 
-  const topRightPanelOpen = openPanel && openPanel !== "chat";
+  const sidebarPanelContent =
+    openPanel === "music" ? (
+      <MusicControls bgm={bgm} />
+    ) : openPanel === "connection" ? (
+      <ConnectionPanel onOpenManager={openSeatManager} />
+    ) : openPanel === "tasks" ? (
+      <TaskPanel tasks={visibleTasks} />
+    ) : openPanel === "workers" ? (
+      <WorkerPanel seats={state.seats} onOpenManager={openSeatManager} />
+    ) : null;
 
   return (
-    <div className="hud-overlay">
-      {/* Top area: logo | agent pills | tool buttons */}
+    <div className="hud-overlay hud-overlay--telegram-office">
+      <div className="hud-sidebar-shell">
+        <OfficeSidebar
+          seats={state.seats}
+          tasks={orderedTasks}
+          connection={state.connection}
+          sessionMetrics={state.sessionMetrics}
+          bgm={bgm}
+          onOpenManager={openSeatManager}
+          toolItems={toolItems}
+          openPanel={openPanel}
+          onToggle={togglePanel}
+          iconOverrides={musicIconOverrides}
+          panelContent={sidebarPanelContent}
+        />
+      </div>
+
       <TopBar
         seats={state.seats}
-        toolItems={toolItems}
+        toolItems={[]}
         openPanel={openPanel}
         onToggle={togglePanel}
         iconOverrides={musicIconOverrides}
       />
 
-      <AgentStatusBoard seats={state.seats} />
-
-      {/* Top-right flyout panels */}
-      {topRightPanelOpen && (
-        <div className="hud-topright-flyout">
-          {openPanel === "music" ? <MusicControls bgm={bgm} /> : null}
-          {openPanel === "connection" ? <ConnectionPanel /> : null}
-          {openPanel === "tasks" ? <TaskPanel tasks={visibleTasks} /> : null}
-          {openPanel === "workers" ? (
-            <WorkerPanel seats={state.seats} onOpenManager={() => setSeatManagerOpen(true)} />
-          ) : null}
-        </div>
-      )}
-
-      {/* Bottom area: status pills (left) + chat dock (right) */}
       <div className="layout-bottom">
-        <BottomBar
-          connection={state.connection}
-          sessionMetrics={state.sessionMetrics}
-          seats={state.seats}
-        />
+        <div className="layout-bottom__left-cluster">
+          <BottomBar
+            connection={state.connection}
+            sessionMetrics={state.sessionMetrics}
+            seats={state.seats}
+          />
+        </div>
 
-        {/* Spacer pushes chat to right */}
         <div style={{ flex: "1 1 auto" }} />
 
-        {/* Chat dock */}
         <div className="hud-chat-dock">
           {openPanel === "chat" && (
             <div className="hud-chat-dock__panel">
               <ChatPanel
                 messages={visibleMessages}
                 tasks={visibleTasks}
+                seats={state.seats}
                 isConnected={state.connection === "connected"}
                 sessions={state.sessions}
                 activeSessionKey={state.activeSessionKey}
@@ -164,7 +181,9 @@ export default function GameHud() {
           >
             <img
               src={
-                openPanel === "chat" ? "/ui/icons/icon-chat-active.png" : "/ui/icons/icon-chat.png"
+                openPanel === "chat"
+                  ? withBasePath("/ui/icons/icon-chat-active.png")
+                  : withBasePath("/ui/icons/icon-chat.png")
               }
               alt="Chat"
               width={28}
@@ -176,7 +195,6 @@ export default function GameHud() {
         </div>
       </div>
 
-      {/* Modals */}
       <SeatManagerModal
         open={seatManagerOpen}
         onClose={() => setSeatManagerOpen(false)}

@@ -10,7 +10,7 @@ import { createLogger } from "@/lib/logger";
 const log = createLogger("SeatManager");
 import { WORKER_SPRITES } from "@/components/game/config/animations";
 import type { SeatState, SeatType, AgentConfig } from "@/types/game";
-import { getAgentProvider } from "@/lib/utils";
+import { getAgentProvider, withBasePath } from "@/lib/utils";
 
 const IS_AUGGIE = getAgentProvider() === "auggie";
 import SeatList from "./seat-manager/SeatList";
@@ -30,8 +30,11 @@ export default function SeatManagerModal({
   const [draftSeatId, setDraftSeatId] = useState<string>("");
   const [name, setName] = useState("");
   const [roleTitle, setRoleTitle] = useState("");
+  const [officeRoom, setOfficeRoom] = useState("");
   const [spriteKey, setSpriteKey] = useState("");
   const [spritePath, setSpritePath] = useState("");
+  const [avatarKey, setAvatarKey] = useState("");
+  const [avatarPath, setAvatarPath] = useState("");
   const [draftSeatType, setDraftSeatType] = useState<SeatType>("worker");
   const [draftAgentConfig, setDraftAgentConfig] = useState<AgentConfig | undefined>(undefined);
 
@@ -47,7 +50,7 @@ export default function SeatManagerModal({
   const fetchAgents = useCallback(async () => {
     setAgentsLoading(true);
     try {
-      const res = await fetch("/api/agents/discover");
+      const res = await fetch(withBasePath("/api/agents/discover"));
       if (res.ok) {
         const data = await res.json();
         setDiscoveredAgents(Array.isArray(data.agents) ? data.agents : []);
@@ -83,12 +86,19 @@ export default function SeatManagerModal({
   const usingDraft = draftSeatId === selectedSeat.seatId;
   const effectiveName = usingDraft ? name : selectedSeat.assigned ? selectedSeat.label : "";
   const effectiveRoleTitle = usingDraft ? roleTitle : (selectedSeat.roleTitle ?? "");
+  const effectiveOfficeRoom = usingDraft ? officeRoom : (selectedSeat.officeRoom ?? "");
   const effectiveSpriteKey = usingDraft
     ? spriteKey
     : (selectedSeat.spriteKey ?? WORKER_SPRITES[0]?.key ?? "");
   const effectiveSpritePath = usingDraft
     ? spritePath
     : (selectedSeat.spritePath ?? WORKER_SPRITES[0]?.path ?? "");
+  const effectiveAvatarKey = usingDraft
+    ? avatarKey
+    : (selectedSeat.avatarKey ?? WORKER_SPRITES[0]?.avatarKey ?? "");
+  const effectiveAvatarPath = usingDraft
+    ? avatarPath
+    : (selectedSeat.avatarPath ?? WORKER_SPRITES[0]?.avatarPath ?? "");
   const effectiveSeatType = usingDraft ? draftSeatType : (selectedSeat.seatType ?? "worker");
   const effectiveAgentConfig = usingDraft ? draftAgentConfig : selectedSeat.agentConfig;
 
@@ -111,8 +121,13 @@ export default function SeatManagerModal({
     setDraftSeatId(seat.seatId);
     setName(seat.assigned ? seat.label : "");
     setRoleTitle(seat.roleTitle ?? "");
-    setSpriteKey(seat.spriteKey ?? WORKER_SPRITES[0]?.key ?? "");
-    setSpritePath(seat.spritePath ?? WORKER_SPRITES[0]?.path ?? "");
+    setOfficeRoom(seat.officeRoom ?? "");
+    const fallbackSprite =
+      WORKER_SPRITES.find((sprite) => sprite.key === seat.spriteKey) ?? WORKER_SPRITES[0];
+    setSpriteKey(seat.spriteKey ?? fallbackSprite?.key ?? "");
+    setSpritePath(seat.spritePath ?? fallbackSprite?.path ?? "");
+    setAvatarKey(seat.avatarKey ?? fallbackSprite?.avatarKey ?? "");
+    setAvatarPath(seat.avatarPath ?? fallbackSprite?.avatarPath ?? "");
     setDraftSeatType(seat.seatType ?? "worker");
     setDraftAgentConfig(seat.agentConfig);
   };
@@ -129,8 +144,11 @@ export default function SeatManagerModal({
       seatType: effectiveSeatType,
       label: effectiveName.trim(),
       roleTitle: effectiveRoleTitle.trim(),
+      officeRoom: effectiveOfficeRoom.trim() || undefined,
       spriteKey: effectiveSpriteKey,
       spritePath: effectiveSpritePath,
+      avatarKey: effectiveAvatarKey || undefined,
+      avatarPath: effectiveAvatarPath || undefined,
       agentConfig: effectiveSeatType === "agent" ? effectiveAgentConfig : undefined,
     });
   };
@@ -143,6 +161,8 @@ export default function SeatManagerModal({
       roleTitle: undefined,
       spriteKey: undefined,
       spritePath: undefined,
+      avatarKey: undefined,
+      avatarPath: undefined,
       agentConfig: undefined,
     });
   };
@@ -174,11 +194,24 @@ export default function SeatManagerModal({
     setRoleTitle(value);
   };
 
-  const handleSpriteSelect = (key: string, path: string, label: string) => {
+  const handleOfficeRoomChange = (value: string) => {
     if (!usingDraft) beginDraftForSeat(selectedSeat);
-    setSpriteKey(key);
-    setSpritePath(path);
-    if (!effectiveName.trim()) setName(label);
+    setOfficeRoom(value);
+  };
+
+  const handleSpriteSelect = (
+    nextSpriteKey: string,
+    nextSpritePath: string,
+    nextSpriteLabel: string,
+    nextAvatarKey?: string,
+    nextAvatarPath?: string,
+  ) => {
+    if (!usingDraft) beginDraftForSeat(selectedSeat);
+    setSpriteKey(nextSpriteKey);
+    setSpritePath(nextSpritePath);
+    setAvatarKey(nextAvatarKey ?? "");
+    setAvatarPath(nextAvatarPath ?? "");
+    if (!effectiveName.trim()) setName(nextSpriteLabel);
   };
 
   // Agents already assigned to other seats (can't double-assign)
@@ -255,8 +288,10 @@ export default function SeatManagerModal({
           selectedSeat={selectedSeat}
           effectiveName={effectiveName}
           effectiveRoleTitle={effectiveRoleTitle}
+          effectiveOfficeRoom={effectiveOfficeRoom}
           effectiveSpriteKey={effectiveSpriteKey}
           effectiveSpritePath={effectiveSpritePath}
+          effectiveAvatarPath={effectiveAvatarPath}
           effectiveSeatType={effectiveSeatType}
           effectiveAgentConfig={effectiveAgentConfig}
           busy={busy}
@@ -266,6 +301,7 @@ export default function SeatManagerModal({
           usedAgentIds={usedAgentIds}
           onNameChange={handleNameChange}
           onRoleTitleChange={handleRoleTitleChange}
+          onOfficeRoomChange={handleOfficeRoomChange}
           onSpriteSelect={handleSpriteSelect}
           onSelectAgent={handleSelectAgent}
           onSave={handleSave}

@@ -1,3 +1,5 @@
+import { withBasePath } from "@/lib/utils";
+
 /**
  * Emote bubble spritesheet configuration.
  *
@@ -16,7 +18,7 @@
  */
 
 export const EMOTE_SHEET_KEY = "emotes";
-export const EMOTE_SHEET_PATH = "/sprites/emotes_48x48.png";
+export const EMOTE_SHEET_PATH = withBasePath("/sprites/emotes_48x48.png");
 export const EMOTE_FRAME_SIZE = 48;
 
 export interface EmoteDef {

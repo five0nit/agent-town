@@ -19,13 +19,17 @@ function taskStatusLabel(status: TaskItem["status"]) {
   }
 }
 
-export default function TaskPanel({ tasks }: { tasks: TaskItem[] }) {
+export default function TaskPanel({ tasks, onClose }: { tasks: TaskItem[]; onClose?: () => void }) {
   const runningTasks = tasks.filter((task) =>
     ["running", "submitted", "queued", "returning"].includes(task.status),
   );
 
   return (
-    <HudFlyout title="Tasks" subtitle={`${runningTasks.length} active / ${tasks.length} total`}>
+    <HudFlyout
+      title="Tasks"
+      subtitle={`${runningTasks.length} active / ${tasks.length} total`}
+      onClose={onClose}
+    >
       <div className="hud-list">
         {tasks.length === 0 ? (
           <div className="hud-empty">No tasks yet.</div>

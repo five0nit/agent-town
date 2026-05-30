@@ -1,10 +1,9 @@
 import * as Phaser from "phaser";
 import { InteractionMenu, type MenuOption } from "../entities/InteractionMenu";
-import { FRAME_HEIGHT } from "../config/animations";
 import { Worker } from "../entities/Worker";
 import { Player } from "../entities/Player";
 import { gameEvents } from "@/lib/events";
-import { INTERACT_DISTANCE, PRESS_E_STYLE, PROMPT_Y_OFFSET } from "@/lib/constants";
+import { INTERACT_DISTANCE } from "@/lib/constants";
 import type { WorkerManager } from "./WorkerManager";
 import type { CameraController } from "./CameraController";
 
@@ -16,7 +15,6 @@ export class InteractionManager {
 
   interactionMenu!: InteractionMenu;
   nearestWorker: Worker | null = null;
-  workerPromptText: Phaser.GameObjects.Text | null = null;
   menuOpen = false;
 
   constructor(
@@ -32,14 +30,6 @@ export class InteractionManager {
   }
 
   initInteractionUI() {
-    this.workerPromptText = this.scene.add
-      .text(0, 0, "Press E", PRESS_E_STYLE as Phaser.Types.GameObjects.Text.TextStyle)
-      .setResolution(window.devicePixelRatio * 2)
-      .setOrigin(0.5, 1)
-      .setDepth(25)
-      .setVisible(false);
-    this.workerPromptText.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
-
     this.interactionMenu = new InteractionMenu(this.scene);
     this.interactionMenu.onClose = () => {
       this.menuOpen = false;
@@ -132,8 +122,8 @@ export class InteractionManager {
     this.interactionMenu.show(worker.sprite.x, worker.sprite.y, options);
   }
 
-  /** Run proximity detection and prompt display in the update loop. */
-  updateProximity(eKey: Phaser.Input.Keyboard.Key): boolean {
+  /** Run proximity detection in the update loop without showing the old prompt. */
+  updateProximity(): boolean {
     const nearest = this.findNearestWorker();
 
     if (nearest !== this.nearestWorker) {
@@ -141,24 +131,8 @@ export class InteractionManager {
       this.nearestWorker = nearest;
     }
 
-    if (this.workerPromptText) {
-      if (nearest) {
-        nearest.pause();
-        this.workerPromptText.setPosition(
-          nearest.sprite.x,
-          nearest.sprite.y - FRAME_HEIGHT * PROMPT_Y_OFFSET,
-        );
-        this.workerPromptText.setVisible(true);
-      } else {
-        this.workerPromptText.setVisible(false);
-      }
-    }
-
-    // E key: worker menu takes priority over boss terminal
-    if (nearest && Phaser.Input.Keyboard.JustDown(eKey)) {
-      this.openWorkerMenu(nearest);
-      if (this.workerPromptText) this.workerPromptText.setVisible(false);
-      return true; // signal: handled interaction
+    if (nearest) {
+      nearest.pause();
     }
 
     return false;

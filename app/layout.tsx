@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Press_Start_2P } from "next/font/google";
 import "./globals.css";
+import DevIndicatorDisabler from "@/components/DevIndicatorDisabler";
 
 const pressStart2P = Press_Start_2P({
   weight: "400",
@@ -21,7 +22,10 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={`dark ${pressStart2P.variable}`}>
-      <body>{children}</body>
+      <body>
+        <DevIndicatorDisabler />
+        {children}
+      </body>
     </html>
   );
 }

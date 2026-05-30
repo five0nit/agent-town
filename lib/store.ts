@@ -40,7 +40,7 @@ import { useGateway } from "./hooks/useGateway";
 import { useSession } from "./hooks/useSession";
 import { useTaskRouter } from "./hooks/useTaskRouter";
 import { useOfficeTelemetry } from "./hooks/useOfficeTelemetry";
-import { getAgentProvider, getDefaultGatewayUrl } from "./utils";
+import { getAgentProvider, getDefaultGatewayUrl, withBasePath } from "./utils";
 
 // ── Context ────────────────────────────────────────────
 
@@ -124,7 +124,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
     nextTaskId: () => `aw_task_${++taskCounterRef.current}_${Date.now()}`,
   });
 
-  useOfficeTelemetry({ dispatch: dispatchRef, seats: seatsRef });
+  useOfficeTelemetry({ dispatch: dispatchRef, seats: seatsRef, tasks: tasksRef });
 
   // ── Bootstrap: restore persisted state + auto-connect ──
   const inflightTaskIdsRef = useRef<string[]>([]);
@@ -169,16 +169,13 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       if (t.actorName && t.runId) gateway.runActorRef.current.set(t.runId, t.actorName);
     }
 
-    // Auto-connect: immediately for Auggie (no config needed), or if config was saved for OpenClaw
+    // Auto-connect only for Auggie. For Telegram-office telemetry mode, OpenClaw gateway
+    // connection is optional and should be a manual action rather than forcing an offline state.
     if (getAgentProvider() === "auggie") {
       const t = setTimeout(
         () => gateway.connectImpl({ url: getDefaultGatewayUrl(), token: "" }),
         80,
       );
-      return () => clearTimeout(t);
-    }
-    if (savedConfig?.url) {
-      const t = setTimeout(() => gateway.connectImpl(savedConfig), 80);
       return () => clearTimeout(t);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -257,9 +254,12 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       label: seat.label,
       seatType: seat.seatType,
       roleTitle: seat.roleTitle,
+      officeRoom: seat.officeRoom,
       assigned: seat.assigned,
       spriteKey: seat.spriteKey,
       spritePath: seat.spritePath,
+      avatarKey: seat.avatarKey,
+      avatarPath: seat.avatarPath,
       agentConfig: seat.agentConfig,
     }));
     seatConfigRef.current = configs;
@@ -268,7 +268,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
 
     // Sync worker roster to server for auggie MCP dispatch
     if (typeof window !== "undefined") {
-      fetch("/api/internal/seat-sync", {
+      fetch(withBasePath("/api/internal/seat-sync"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ seats: configs }),

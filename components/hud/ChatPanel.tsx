@@ -5,7 +5,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { SendHorizontal } from "lucide-react";
 import { useStudio } from "@/lib/store";
 import { gameEvents } from "@/lib/events";
-import type { ChatMessage, SessionRecord, TaskItem } from "@/types/game";
+import type { ChatMessage, SessionRecord, TaskItem, SeatState } from "@/types/game";
 import { findTask } from "@/lib/reducer";
 import HudFlyout from "./HudFlyout";
 import MessageBubble from "./MessageBubble";
@@ -14,20 +14,26 @@ import SessionSwitcher from "./SessionSwitcher";
 export default function ChatPanel({
   messages,
   tasks,
+  seats,
   isConnected,
   sessions,
   activeSessionKey,
+  onClose,
 }: {
   messages: ChatMessage[];
   tasks: TaskItem[];
+  seats: SeatState[];
   isConnected: boolean;
   sessions: SessionRecord[];
   activeSessionKey?: string;
+  onClose?: () => void;
 }) {
   const { assignTask } = useStudio();
   const [input, setInput] = useState("");
+  const [targetSeatId, setTargetSeatId] = useState<string | undefined>(undefined);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const assignedSeats = useMemo(() => seats.filter((seat) => seat.assigned), [seats]);
 
   const actorByRunId = useMemo(() => {
     const map = new Map<string, string>();
@@ -56,10 +62,16 @@ export default function ChatPanel({
     }
   }, [messages.length, virtualizer]);
 
+  useEffect(() => {
+    if (!assignedSeats.some((seat) => seat.seatId === targetSeatId)) {
+      setTargetSeatId(assignedSeats[0]?.seatId);
+    }
+  }, [assignedSeats, targetSeatId]);
+
   const handleSend = () => {
     const trimmed = input.trim();
     if (!trimmed || !isConnected) return;
-    assignTask(trimmed);
+    assignTask(trimmed, targetSeatId);
     setInput("");
     requestAnimationFrame(() => inputRef.current?.focus());
   };
@@ -77,6 +89,7 @@ export default function ChatPanel({
       title="Chat"
       subtitle={isConnected ? "Send messages and view execution" : "Connect to start"}
       headerAction={<SessionSwitcher sessions={sessions} activeKey={activeSessionKey} />}
+      onClose={onClose}
       bodyClass="hud-flyout__body--chat"
     >
       <div className="hud-chat-layout">
@@ -124,6 +137,25 @@ export default function ChatPanel({
         </div>
 
         <div className="hud-chat-input-row">
+          {assignedSeats.length > 0 ? (
+            <select
+              className="pixel-input"
+              style={{ width: 156, minHeight: 40, padding: "8px 10px" }}
+              value={targetSeatId ?? ""}
+              onChange={(event) => {
+                const nextSeatId = event.target.value || undefined;
+                setTargetSeatId(nextSeatId);
+              }}
+              disabled={!isConnected}
+              title="Target agent"
+            >
+              {assignedSeats.map((seat) => (
+                <option key={seat.seatId} value={seat.seatId}>
+                  {seat.label}
+                </option>
+              ))}
+            </select>
+          ) : null}
           <textarea
             ref={inputRef}
             className="pixel-input"

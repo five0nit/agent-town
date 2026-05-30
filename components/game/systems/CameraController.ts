@@ -11,6 +11,7 @@ import {
 export class CameraController {
   private scene: Phaser.Scene;
   private playerSprite: Phaser.Physics.Arcade.Sprite;
+  private pinchDistance: number | null = null;
 
   cameraDragging = false;
   cameraFollowing = true;
@@ -31,6 +32,7 @@ export class CameraController {
 
   init() {
     const cam = this.scene.cameras.main;
+    this.scene.input.addPointer(1);
     cam.setBackgroundColor("#1a1814");
     cam.setRoundPixels(true);
     cam.setZoom(ZOOM_DEFAULT);
@@ -54,12 +56,7 @@ export class CameraController {
       if (!this.cameraFollowing) {
         const sx = e.offsetX / cam.scaleManager.displayScale.x;
         const sy = e.offsetY / cam.scaleManager.displayScale.y;
-        const worldBefore = cam.getWorldPoint(sx, sy);
-        cam.setZoom(newZoom);
-        this.updateCameraBounds();
-        const worldAfter = cam.getWorldPoint(sx, sy);
-        cam.scrollX += worldBefore.x - worldAfter.x;
-        cam.scrollY += worldBefore.y - worldAfter.y;
+        this.zoomCameraAroundScreenPoint(cam, newZoom, sx, sy);
       } else {
         cam.setZoom(newZoom);
         this.updateCameraBounds();
@@ -69,12 +66,75 @@ export class CameraController {
     this.scene.events.once("shutdown", () => canvas.removeEventListener("wheel", onWheel));
   }
 
+  private zoomCameraAroundScreenPoint(
+    cam: Phaser.Cameras.Scene2D.Camera,
+    nextZoom: number,
+    screenX: number,
+    screenY: number,
+  ) {
+    const oldZoom = cam.zoom;
+    if (nextZoom === oldZoom) return;
+
+    const worldBefore = cam.getWorldPoint(screenX, screenY);
+    cam.setZoom(nextZoom);
+    this.updateCameraBounds();
+    const worldAfter = cam.getWorldPoint(screenX, screenY);
+    cam.scrollX += worldBefore.x - worldAfter.x;
+    cam.scrollY += worldBefore.y - worldAfter.y;
+  }
+
+  private getActiveTouchPointers(pointer: Phaser.Input.Pointer) {
+    return [pointer, this.scene.input.pointer1, this.scene.input.pointer2].filter(
+      (candidate, index, all): candidate is Phaser.Input.Pointer =>
+        Boolean(candidate) &&
+        candidate.isDown &&
+        all.findIndex((item) => item?.id === candidate.id) === index,
+    );
+  }
+
+  private resetPinchState() {
+    this.pinchDistance = null;
+  }
+
+  private handlePinchZoom(cam: Phaser.Cameras.Scene2D.Camera, pointer: Phaser.Input.Pointer) {
+    const activePointers = this.getActiveTouchPointers(pointer);
+    if (activePointers.length < 2) {
+      this.resetPinchState();
+      return false;
+    }
+
+    const [first, second] = activePointers;
+    const dx = second.x - first.x;
+    const dy = second.y - first.y;
+    const distance = Math.hypot(dx, dy);
+    const midpointX = (first.x + second.x) / 2;
+    const midpointY = (first.y + second.y) / 2;
+
+    if (this.pinchDistance == null) {
+      this.pinchDistance = distance;
+      return true;
+    }
+
+    if (this.cameraFollowing) {
+      cam.stopFollow();
+      this.cameraFollowing = false;
+    }
+
+    const zoomFactor = distance / this.pinchDistance;
+    const nextZoom = Phaser.Math.Clamp(cam.zoom * zoomFactor, ZOOM_MIN, ZOOM_MAX);
+    this.zoomCameraAroundScreenPoint(cam, nextZoom, midpointX, midpointY);
+    this.pinchDistance = distance;
+    return true;
+  }
+
   initCameraDrag(cam: Phaser.Cameras.Scene2D.Camera) {
     let lastX = 0;
     let lastY = 0;
 
+    const isDragPointerActive = (pointer: Phaser.Input.Pointer) => pointer.isDown;
+
     this.scene.input.on("pointerdown", (pointer: Phaser.Input.Pointer) => {
-      if (pointer.leftButtonDown()) {
+      if (isDragPointerActive(pointer)) {
         this.cameraDragging = true;
         lastX = pointer.x;
         lastY = pointer.y;
@@ -82,7 +142,11 @@ export class CameraController {
     });
 
     this.scene.input.on("pointermove", (pointer: Phaser.Input.Pointer) => {
-      if (!this.cameraDragging || !pointer.leftButtonDown()) return;
+      if (this.handlePinchZoom(cam, pointer)) {
+        this.cameraDragging = false;
+        return;
+      }
+      if (!this.cameraDragging || !isDragPointerActive(pointer)) return;
 
       const dx = lastX - pointer.x;
       const dy = lastY - pointer.y;
@@ -101,6 +165,12 @@ export class CameraController {
 
     this.scene.input.on("pointerup", () => {
       this.cameraDragging = false;
+      this.resetPinchState();
+    });
+
+    this.scene.input.on("pointerupoutside", () => {
+      this.cameraDragging = false;
+      this.resetPinchState();
     });
   }
 
