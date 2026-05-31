@@ -482,6 +482,7 @@ export default function OfficeSidebar({
         .slice(0, 8),
     [tasks],
   );
+  const showWorkspaceOnly = Boolean(panelContent);
 
   const toggleCollapsed = () => {
     setCollapsed((current) => {
@@ -568,262 +569,293 @@ export default function OfficeSidebar({
             })}
           </div>
 
-          {panelContent ? <div className="office-sidebar__panel-shell">{panelContent}</div> : null}
+          {panelContent ? (
+            <div className="office-sidebar__workspace-shell">{panelContent}</div>
+          ) : null}
 
-          <Section id="overview" title="Overview" open={sections.overview} onToggle={toggleSection}>
-            <div className="office-sidebar__stats-grid">
-              <StatChip
-                label="Connection"
-                value={STATUS_LABELS[connection]}
-                tone={connection === "connected" ? "good" : "warn"}
-              />
-              <StatChip label="Agents" value={`${visibleSeats.length}`} />
-              <StatChip
-                label="Active"
-                value={`${counts.active + counts.warning}`}
-                tone={counts.active + counts.warning > 0 ? "good" : "default"}
-              />
-              <StatChip label="Tasks" value={`${activeTasks.length}/${tasks.length}`} />
-            </div>
-            <div className="office-sidebar__session-card">
-              <div className="office-sidebar__session-top">
-                <div>
-                  <div className="office-sidebar__session-label">Global context window</div>
-                  <div className="office-sidebar__session-detail">
-                    {formatContextDetail(sessionMetrics)}
-                  </div>
+          {!showWorkspaceOnly ? (
+            <>
+              <Section
+                id="overview"
+                title="Overview"
+                open={sections.overview}
+                onToggle={toggleSection}
+              >
+                <div className="office-sidebar__stats-grid">
+                  <StatChip
+                    label="Connection"
+                    value={STATUS_LABELS[connection]}
+                    tone={connection === "connected" ? "good" : "warn"}
+                  />
+                  <StatChip label="Agents" value={`${visibleSeats.length}`} />
+                  <StatChip
+                    label="Active"
+                    value={`${counts.active + counts.warning}`}
+                    tone={counts.active + counts.warning > 0 ? "good" : "default"}
+                  />
+                  <StatChip label="Tasks" value={`${activeTasks.length}/${tasks.length}`} />
                 </div>
-                <div className="office-sidebar__badge-row">
-                  <span className="office-sidebar__metric-badge">
-                    {formatContextBadge(sessionMetrics)}
-                  </span>
-                  <span className="office-sidebar__metric-badge office-sidebar__metric-badge--cache">
-                    {formatCacheBadge(sessionMetrics)}
-                  </span>
-                </div>
-              </div>
-              <div className="office-sidebar__session-subline">
-                {formatCacheDetail(sessionMetrics)}
-              </div>
-            </div>
-          </Section>
-
-          <Section id="rooms" title="Office rooms" open={sections.rooms} onToggle={toggleSection}>
-            <div className="office-sidebar__rooms">
-              {machineRooms.map((room) => (
-                <section className="office-sidebar__room" key={room.key}>
-                  <div className="office-sidebar__room-head">
+                <div className="office-sidebar__session-card">
+                  <div className="office-sidebar__session-top">
                     <div>
-                      <div className="office-sidebar__room-tag">
-                        {seatMachineTag(room.seats[0])}
+                      <div className="office-sidebar__session-label">Global context window</div>
+                      <div className="office-sidebar__session-detail">
+                        {formatContextDetail(sessionMetrics)}
                       </div>
-                      <div className="office-sidebar__room-title">{room.title}</div>
-                      <div className="office-sidebar__room-subtitle">{room.subtitle}</div>
                     </div>
-                    <div className="office-sidebar__badge-stack">
+                    <div className="office-sidebar__badge-row">
                       <span className="office-sidebar__metric-badge">
-                        {formatContextBadge(room.metrics)}
+                        {formatContextBadge(sessionMetrics)}
                       </span>
                       <span className="office-sidebar__metric-badge office-sidebar__metric-badge--cache">
-                        {formatCacheBadge(room.metrics)}
+                        {formatCacheBadge(sessionMetrics)}
                       </span>
                     </div>
                   </div>
-                  <div className="office-sidebar__room-summary">
-                    <span>{formatContextDetail(room.metrics)}</span>
-                    <span>{formatCacheDetail(room.metrics)}</span>
+                  <div className="office-sidebar__session-subline">
+                    {formatCacheDetail(sessionMetrics)}
                   </div>
+                </div>
+              </Section>
 
-                  <div className="office-sidebar__seat-list">
-                    {room.seats.map((seat) => {
-                      const tone = getSeatStatusTone(seat, nowMs);
-                      const expanded = expandedSeatId === seat.seatId;
-                      const seatMetrics =
-                        seat.contextMetrics ?? fallbackMetricsBySeatId.get(seat.seatId);
-                      const seatEvents = events.filter(
-                        (event) =>
-                          event.rosterKey === seat.agentConfig?.rosterKey ||
-                          event.profile === seat.agentConfig?.profile ||
-                          event.actorLabel === seat.label,
-                      );
-                      return (
-                        <article
-                          key={seat.seatId}
-                          className={`office-sidebar__seat-card office-sidebar__seat-card--${tone} ${expanded ? "office-sidebar__seat-card--expanded" : ""}`}
-                        >
-                          <button
-                            type="button"
-                            className="office-sidebar__seat-toggle"
-                            onClick={() =>
-                              setExpandedSeatId((current) =>
-                                current === seat.seatId ? null : seat.seatId,
-                              )
-                            }
-                            aria-expanded={expanded}
-                          >
-                            <div className="office-sidebar__seat-topline">
-                              <div className="office-sidebar__seat-name-row">
-                                <span className="office-sidebar__seat-name">{seat.label}</span>
-                                <span className={`hud-status hud-status--${tone}`}>
-                                  {formatSeatStatusLabel(seat, nowMs).toUpperCase()}
-                                </span>
-                              </div>
-                              <span className="office-sidebar__seat-counter">
-                                {formatActivityCounterLabel(seat, nowMs) ?? "Watching"}
-                              </span>
-                            </div>
-                            <div className="office-sidebar__badge-row office-sidebar__badge-row--seat">
-                              <span className="office-sidebar__metric-badge">
-                                {formatContextBadge(seatMetrics)}
-                              </span>
-                              <span className="office-sidebar__metric-badge office-sidebar__metric-badge--cache">
-                                {formatCacheBadge(seatMetrics)}
-                              </span>
-                            </div>
-                            <div className="office-sidebar__seat-identity">
-                              {agentIdentity(seat) || seat.roleTitle || "Telegram roster worker"}
-                            </div>
-                            <div className="office-sidebar__seat-task">
-                              {seat.taskSnippet ??
-                                seat.roleTitle ??
-                                "Waiting for the next Telegram-triggered event"}
-                            </div>
-                          </button>
+              <Section
+                id="rooms"
+                title="Office rooms"
+                open={sections.rooms}
+                onToggle={toggleSection}
+              >
+                <div className="office-sidebar__rooms">
+                  {machineRooms.map((room) => (
+                    <section className="office-sidebar__room" key={room.key}>
+                      <div className="office-sidebar__room-head">
+                        <div>
+                          <div className="office-sidebar__room-tag">
+                            {seatMachineTag(room.seats[0])}
+                          </div>
+                          <div className="office-sidebar__room-title">{room.title}</div>
+                          <div className="office-sidebar__room-subtitle">{room.subtitle}</div>
+                        </div>
+                        <div className="office-sidebar__badge-stack">
+                          <span className="office-sidebar__metric-badge">
+                            {formatContextBadge(room.metrics)}
+                          </span>
+                          <span className="office-sidebar__metric-badge office-sidebar__metric-badge--cache">
+                            {formatCacheBadge(room.metrics)}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="office-sidebar__room-summary">
+                        <span>{formatContextDetail(room.metrics)}</span>
+                        <span>{formatCacheDetail(room.metrics)}</span>
+                      </div>
 
-                          {expanded ? (
-                            <div className="office-sidebar__seat-expanded">
-                              <div className="office-sidebar__detail-grid">
-                                <div>
-                                  <span className="office-sidebar__detail-label">
-                                    Current context
-                                  </span>
-                                  <span className="office-sidebar__detail-value">
-                                    {formatContextDetail(seatMetrics)}
+                      <div className="office-sidebar__seat-list">
+                        {room.seats.map((seat) => {
+                          const tone = getSeatStatusTone(seat, nowMs);
+                          const expanded = expandedSeatId === seat.seatId;
+                          const seatMetrics =
+                            seat.contextMetrics ?? fallbackMetricsBySeatId.get(seat.seatId);
+                          const seatEvents = events.filter(
+                            (event) =>
+                              event.rosterKey === seat.agentConfig?.rosterKey ||
+                              event.profile === seat.agentConfig?.profile ||
+                              event.actorLabel === seat.label,
+                          );
+                          return (
+                            <article
+                              key={seat.seatId}
+                              className={`office-sidebar__seat-card office-sidebar__seat-card--${tone} ${expanded ? "office-sidebar__seat-card--expanded" : ""}`}
+                            >
+                              <button
+                                type="button"
+                                className="office-sidebar__seat-toggle"
+                                onClick={() =>
+                                  setExpandedSeatId((current) =>
+                                    current === seat.seatId ? null : seat.seatId,
+                                  )
+                                }
+                                aria-expanded={expanded}
+                              >
+                                <div className="office-sidebar__seat-topline">
+                                  <div className="office-sidebar__seat-name-row">
+                                    <span className="office-sidebar__seat-name">{seat.label}</span>
+                                    <span className={`hud-status hud-status--${tone}`}>
+                                      {formatSeatStatusLabel(seat, nowMs).toUpperCase()}
+                                    </span>
+                                  </div>
+                                  <span className="office-sidebar__seat-counter">
+                                    {formatActivityCounterLabel(seat, nowMs) ?? "Watching"}
                                   </span>
                                 </div>
-                                <div>
-                                  <span className="office-sidebar__detail-label">Memory cache</span>
-                                  <span className="office-sidebar__detail-value">
-                                    {formatCacheDetail(seatMetrics)}
+                                <div className="office-sidebar__badge-row office-sidebar__badge-row--seat">
+                                  <span className="office-sidebar__metric-badge">
+                                    {formatContextBadge(seatMetrics)}
+                                  </span>
+                                  <span className="office-sidebar__metric-badge office-sidebar__metric-badge--cache">
+                                    {formatCacheBadge(seatMetrics)}
                                   </span>
                                 </div>
-                                <div>
-                                  <span className="office-sidebar__detail-label">Last action</span>
-                                  <span className="office-sidebar__detail-value">
-                                    {formatLastActionSummary(seat) ?? "No recent event"}
-                                  </span>
+                                <div className="office-sidebar__seat-identity">
+                                  {agentIdentity(seat) ||
+                                    seat.roleTitle ||
+                                    "Telegram roster worker"}
                                 </div>
-                                <div>
-                                  <span className="office-sidebar__detail-label">Model lane</span>
-                                  <span className="office-sidebar__detail-value">
-                                    {[seatMetrics?.model, seatMetrics?.provider]
-                                      .filter(Boolean)
-                                      .join(" · ") || "Not reported yet"}
-                                  </span>
+                                <div className="office-sidebar__seat-task">
+                                  {seat.taskSnippet ??
+                                    seat.roleTitle ??
+                                    "Waiting for the next Telegram-triggered event"}
                                 </div>
-                              </div>
-                              {seatEvents.length ? (
-                                <div className="office-sidebar__seat-feed">
-                                  {seatEvents.slice(0, 3).map((event) => (
-                                    <div className="office-sidebar__seat-feed-item" key={event.id}>
-                                      <div className="office-sidebar__seat-feed-head">
-                                        {officeEventHeadline(event)}
-                                      </div>
-                                      <div className="office-sidebar__seat-feed-meta">
-                                        {officeEventMeta(event)}
-                                      </div>
-                                      <div className="office-sidebar__seat-feed-detail">
-                                        {officeEventDetail(event)}
-                                      </div>
+                              </button>
+
+                              {expanded ? (
+                                <div className="office-sidebar__seat-expanded">
+                                  <div className="office-sidebar__detail-grid">
+                                    <div>
+                                      <span className="office-sidebar__detail-label">
+                                        Current context
+                                      </span>
+                                      <span className="office-sidebar__detail-value">
+                                        {formatContextDetail(seatMetrics)}
+                                      </span>
                                     </div>
-                                  ))}
+                                    <div>
+                                      <span className="office-sidebar__detail-label">
+                                        Memory cache
+                                      </span>
+                                      <span className="office-sidebar__detail-value">
+                                        {formatCacheDetail(seatMetrics)}
+                                      </span>
+                                    </div>
+                                    <div>
+                                      <span className="office-sidebar__detail-label">
+                                        Last action
+                                      </span>
+                                      <span className="office-sidebar__detail-value">
+                                        {formatLastActionSummary(seat) ?? "No recent event"}
+                                      </span>
+                                    </div>
+                                    <div>
+                                      <span className="office-sidebar__detail-label">
+                                        Model lane
+                                      </span>
+                                      <span className="office-sidebar__detail-value">
+                                        {[seatMetrics?.model, seatMetrics?.provider]
+                                          .filter(Boolean)
+                                          .join(" · ") || "Not reported yet"}
+                                      </span>
+                                    </div>
+                                  </div>
+                                  {seatEvents.length ? (
+                                    <div className="office-sidebar__seat-feed">
+                                      {seatEvents.slice(0, 3).map((event) => (
+                                        <div
+                                          className="office-sidebar__seat-feed-item"
+                                          key={event.id}
+                                        >
+                                          <div className="office-sidebar__seat-feed-head">
+                                            {officeEventHeadline(event)}
+                                          </div>
+                                          <div className="office-sidebar__seat-feed-meta">
+                                            {officeEventMeta(event)}
+                                          </div>
+                                          <div className="office-sidebar__seat-feed-detail">
+                                            {officeEventDetail(event)}
+                                          </div>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  ) : null}
                                 </div>
                               ) : null}
-                            </div>
-                          ) : null}
-                        </article>
-                      );
-                    })}
-                  </div>
-                </section>
-              ))}
-            </div>
-          </Section>
-
-          <Section id="tasks" title="Live tasks" open={sections.tasks} onToggle={toggleSection}>
-            <div className="office-sidebar__simple-list">
-              {activeTasks.length ? (
-                activeTasks.map((task) => (
-                  <article className="office-sidebar__simple-item" key={task.taskId}>
-                    <div className="office-sidebar__simple-top">
-                      <span
-                        className={`hud-status hud-status--${task.status === "failed" ? "error" : task.status === "completed" ? "idle" : "active"}`}
-                      >
-                        {task.status}
-                      </span>
-                      <span>{formatRelativeTime(task.completedAt ?? task.createdAt)}</span>
-                    </div>
-                    <div className="office-sidebar__simple-title">
-                      {task.actorName ?? task.seatId ?? "Agent"}
-                    </div>
-                    <div className="office-sidebar__simple-detail">{task.message}</div>
-                  </article>
-                ))
-              ) : (
-                <div className="office-sidebar__empty">No active tasks yet.</div>
-              )}
-            </div>
-          </Section>
-
-          <Section
-            id="activity"
-            title="Recent activity"
-            open={sections.activity}
-            onToggle={toggleSection}
-          >
-            <div className="office-sidebar__simple-list">
-              {events.length ? (
-                events.slice(0, 10).map((event) => (
-                  <article className="office-sidebar__simple-item" key={event.id}>
-                    <div className="office-sidebar__simple-top">
-                      <span
-                        className={`hud-status hud-status--${event.status === "error" ? "error" : event.status === "warning" ? "warning" : event.status === "active" ? "active" : "idle"}`}
-                      >
-                        {event.status}
-                      </span>
-                      <span>{formatRelativeTime(event.ts)}</span>
-                    </div>
-                    <div className="office-sidebar__simple-title">{officeEventHeadline(event)}</div>
-                    <div className="office-sidebar__simple-meta">{officeEventMeta(event)}</div>
-                    <div className="office-sidebar__simple-detail">{officeEventDetail(event)}</div>
-                  </article>
-                ))
-              ) : (
-                <div className="office-sidebar__empty">
-                  Waiting for Telegram / Hermes telemetry.
+                            </article>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  ))}
                 </div>
-              )}
-            </div>
-          </Section>
+              </Section>
 
-          <Section id="music" title="Room audio" open={sections.music} onToggle={toggleSection}>
-            <div className="office-sidebar__music">
-              <div className="office-sidebar__music-top">
-                <span>Ambient loop</span>
-                <strong>{Math.round(bgm.volume * 100)}%</strong>
-              </div>
-              <input
-                aria-label="Room loop volume"
-                className="office-sidebar__music-slider"
-                type="range"
-                min={0}
-                max={100}
-                step={1}
-                value={Math.round(bgm.volume * 100)}
-                onChange={(event) => bgm.setVolume(Number(event.target.value))}
-              />
-            </div>
-          </Section>
+              <Section id="tasks" title="Live tasks" open={sections.tasks} onToggle={toggleSection}>
+                <div className="office-sidebar__simple-list">
+                  {activeTasks.length ? (
+                    activeTasks.map((task) => (
+                      <article className="office-sidebar__simple-item" key={task.taskId}>
+                        <div className="office-sidebar__simple-top">
+                          <span
+                            className={`hud-status hud-status--${task.status === "failed" ? "error" : task.status === "completed" ? "idle" : "active"}`}
+                          >
+                            {task.status}
+                          </span>
+                          <span>{formatRelativeTime(task.completedAt ?? task.createdAt)}</span>
+                        </div>
+                        <div className="office-sidebar__simple-title">
+                          {task.actorName ?? task.seatId ?? "Agent"}
+                        </div>
+                        <div className="office-sidebar__simple-detail">{task.message}</div>
+                      </article>
+                    ))
+                  ) : (
+                    <div className="office-sidebar__empty">No active tasks yet.</div>
+                  )}
+                </div>
+              </Section>
+
+              <Section
+                id="activity"
+                title="Recent activity"
+                open={sections.activity}
+                onToggle={toggleSection}
+              >
+                <div className="office-sidebar__simple-list">
+                  {events.length ? (
+                    events.slice(0, 10).map((event) => (
+                      <article className="office-sidebar__simple-item" key={event.id}>
+                        <div className="office-sidebar__simple-top">
+                          <span
+                            className={`hud-status hud-status--${event.status === "error" ? "error" : event.status === "warning" ? "warning" : event.status === "active" ? "active" : "idle"}`}
+                          >
+                            {event.status}
+                          </span>
+                          <span>{formatRelativeTime(event.ts)}</span>
+                        </div>
+                        <div className="office-sidebar__simple-title">
+                          {officeEventHeadline(event)}
+                        </div>
+                        <div className="office-sidebar__simple-meta">{officeEventMeta(event)}</div>
+                        <div className="office-sidebar__simple-detail">
+                          {officeEventDetail(event)}
+                        </div>
+                      </article>
+                    ))
+                  ) : (
+                    <div className="office-sidebar__empty">
+                      Waiting for Telegram / Hermes telemetry.
+                    </div>
+                  )}
+                </div>
+              </Section>
+
+              <Section id="music" title="Room audio" open={sections.music} onToggle={toggleSection}>
+                <div className="office-sidebar__music">
+                  <div className="office-sidebar__music-top">
+                    <span>Ambient loop</span>
+                    <strong>{Math.round(bgm.volume * 100)}%</strong>
+                  </div>
+                  <input
+                    aria-label="Room loop volume"
+                    className="office-sidebar__music-slider"
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={1}
+                    value={Math.round(bgm.volume * 100)}
+                    onChange={(event) => bgm.setVolume(Number(event.target.value))}
+                  />
+                </div>
+              </Section>
+            </>
+          ) : null}
         </div>
       )}
     </aside>

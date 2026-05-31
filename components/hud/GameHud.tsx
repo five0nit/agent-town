@@ -104,6 +104,10 @@ export default function GameHud() {
     setSeatManagerOpen(true);
   }, []);
 
+  const closeSidebarPanel = useCallback(() => {
+    setOpenPanel(null);
+  }, []);
+
   const musicIconOverrides = useMemo(
     () =>
       bgm.volume <= 0
@@ -116,11 +120,15 @@ export default function GameHud() {
     openPanel === "music" ? (
       <MusicControls bgm={bgm} />
     ) : openPanel === "connection" ? (
-      <ConnectionPanel onOpenManager={openSeatManager} />
+      <ConnectionPanel onClose={closeSidebarPanel} onOpenManager={openSeatManager} />
     ) : openPanel === "tasks" ? (
-      <TaskPanel tasks={visibleTasks} />
+      <TaskPanel tasks={visibleTasks} onClose={closeSidebarPanel} />
     ) : openPanel === "workers" ? (
-      <WorkerPanel seats={state.seats} onOpenManager={openSeatManager} />
+      <WorkerPanel
+        seats={state.seats}
+        onOpenManager={openSeatManager}
+        onClose={closeSidebarPanel}
+      />
     ) : null;
 
   return (
