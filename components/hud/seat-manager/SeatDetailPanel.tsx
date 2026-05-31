@@ -14,6 +14,7 @@ const ROLE_PRESETS = [
   "Researcher",
 ];
 
+const OFFICE_PRESETS = ["Local Office", "Work Mac Office", "Mac Mini Office", "Client Demo Office"];
 const ROOM_PRESETS = ["Launch Room", "Research Room", "Ops Room", "Client Room", "War Room"];
 
 function seatStateLabel(seat: SeatState) {
@@ -22,16 +23,25 @@ function seatStateLabel(seat: SeatState) {
   return seat.status;
 }
 
+function presetList(presets: string[], existing: string[], current?: string) {
+  return Array.from(
+    new Set([...presets, ...existing, current ?? ""].map((value) => value.trim()).filter(Boolean)),
+  );
+}
+
 export interface SeatDetailPanelProps {
   selectedSeat: SeatState;
   effectiveName: string;
   effectiveRoleTitle: string;
+  effectiveOfficeName: string;
   effectiveOfficeRoom: string;
   effectiveSpriteKey: string;
   effectiveSpritePath: string;
   effectiveAvatarPath?: string;
   effectiveSeatType: SeatType;
   effectiveAgentConfig: AgentConfig | undefined;
+  officeOptions: string[];
+  roomOptions: string[];
   busy: boolean;
   canSave: boolean;
   agentsLoading: boolean;
@@ -39,8 +49,15 @@ export interface SeatDetailPanelProps {
   usedAgentIds: Set<string>;
   onNameChange: (value: string) => void;
   onRoleTitleChange: (value: string) => void;
+  onOfficeNameChange: (value: string) => void;
   onOfficeRoomChange: (value: string) => void;
-  onSpriteSelect: (spriteKey: string, spritePath: string, spriteLabel: string) => void;
+  onSpriteSelect: (
+    spriteKey: string,
+    spritePath: string,
+    spriteLabel: string,
+    avatarKey?: string,
+    avatarPath?: string,
+  ) => void;
   onSelectAgent: (agent: AgentConfig) => void;
   onSave: () => void;
   onUnassign: () => void;
@@ -52,12 +69,15 @@ export default function SeatDetailPanel({
   selectedSeat,
   effectiveName,
   effectiveRoleTitle,
+  effectiveOfficeName,
   effectiveOfficeRoom,
   effectiveSpriteKey,
   effectiveSpritePath,
   effectiveAvatarPath,
   effectiveSeatType,
   effectiveAgentConfig,
+  officeOptions,
+  roomOptions,
   busy,
   canSave,
   agentsLoading,
@@ -65,6 +85,7 @@ export default function SeatDetailPanel({
   usedAgentIds,
   onNameChange,
   onRoleTitleChange,
+  onOfficeNameChange,
   onOfficeRoomChange,
   onSpriteSelect,
   onSelectAgent,
@@ -73,17 +94,12 @@ export default function SeatDetailPanel({
   onClose,
   isAuggie,
 }: SeatDetailPanelProps) {
+  const officePresets = presetList(OFFICE_PRESETS, officeOptions, effectiveOfficeName);
+  const roomPresets = presetList(ROOM_PRESETS, roomOptions, effectiveOfficeRoom);
+
   return (
-    <div
-      style={{
-        minWidth: 0,
-        minHeight: 0,
-        display: "grid",
-        gridTemplateRows: "auto auto 1fr auto",
-        gap: 12,
-      }}
-    >
-      <div style={{ display: "grid", gridTemplateColumns: "260px 1fr", gap: 12 }}>
+    <div className="seat-manager__detail-panel">
+      <div className="seat-manager__detail-hero">
         <div className="seat-manager__portrait-frame seat-manager__portrait-frame--large">
           {effectiveSpritePath ? (
             <CharacterPortrait
@@ -97,48 +113,25 @@ export default function SeatDetailPanel({
           )}
         </div>
 
-        <div className="hud-panel__stack" style={{ gap: 10 }}>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 12,
-            }}
-          >
+        <div className="seat-manager__hero-copy hud-panel__stack">
+          <div className="seat-manager__hero-head">
             <div>
-              <div style={{ fontSize: 12 }}>
+              <div className="seat-manager__hero-title">
                 {selectedSeat.assigned ? effectiveName || selectedSeat.label : "Vacant Seat"}
               </div>
-              <div style={{ fontSize: 8, color: "var(--pixel-muted)", marginTop: 4 }}>
+              <div className="seat-manager__hero-meta">
                 {selectedSeat.seatId} · facing {selectedSeat.spawnFacing ?? "down"}
-                {effectiveSeatType === "agent" && effectiveAgentConfig && (
+                {effectiveSeatType === "agent" && effectiveAgentConfig ? (
                   <span style={{ color: "var(--pixel-accent)", marginLeft: 6 }}>
                     agent:{effectiveAgentConfig.agentId}
                   </span>
-                )}
+                ) : null}
               </div>
             </div>
-            <div
-              style={{
-                fontSize: 7,
-                padding: "4px 8px",
-                background: "rgba(255,255,255,0.06)",
-                color: selectedSeat.assigned ? "var(--pixel-text)" : "var(--pixel-muted)",
-              }}
-            >
-              {seatStateLabel(selectedSeat)}
-            </div>
+            <div className="seat-manager__status-chip">{seatStateLabel(selectedSeat)}</div>
           </div>
 
-          {/* Name + (Agent selector) */}
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: effectiveSeatType === "agent" ? "1fr 1fr" : "1fr",
-              gap: 8,
-            }}
-          >
+          <div className="seat-manager__form-grid">
             <div>
               <label className="hud-panel__label">Name</label>
               <input
@@ -147,42 +140,23 @@ export default function SeatDetailPanel({
                 onChange={(event) => onNameChange(event.target.value)}
                 disabled={busy}
                 placeholder="Crew name"
-                style={{ minHeight: 0 }}
               />
             </div>
-            {effectiveSeatType === "agent" && (
+
+            {effectiveSeatType === "agent" ? (
               <div>
                 <label className="hud-panel__label">Agent</label>
                 {agentsLoading ? (
-                  <div
-                    className="pixel-input hud-panel__input"
-                    style={{
-                      minHeight: 0,
-                      display: "flex",
-                      alignItems: "center",
-                      fontSize: 8,
-                      color: "var(--pixel-muted)",
-                    }}
-                  >
+                  <div className="pixel-input hud-panel__input seat-manager__muted-input">
                     Scanning...
                   </div>
                 ) : discoveredAgents.length === 0 ? (
-                  <div
-                    className="pixel-input hud-panel__input"
-                    style={{
-                      minHeight: 0,
-                      display: "flex",
-                      alignItems: "center",
-                      fontSize: 8,
-                      color: "var(--pixel-muted)",
-                    }}
-                  >
+                  <div className="pixel-input hud-panel__input seat-manager__muted-input">
                     {isAuggie ? "Auggie" : "No agents found"}
                   </div>
                 ) : (
                   <select
                     className="pixel-input hud-panel__input"
-                    style={{ minHeight: 0 }}
                     value={effectiveAgentConfig?.agentId ?? ""}
                     disabled={busy}
                     onChange={(e) => {
@@ -203,8 +177,9 @@ export default function SeatDetailPanel({
                   </select>
                 )}
               </div>
-            )}
+            ) : null}
           </div>
+
           <div>
             <label className="hud-panel__label">Role / Title</label>
             <input
@@ -213,15 +188,13 @@ export default function SeatDetailPanel({
               onChange={(event) => onRoleTitleChange(event.target.value)}
               disabled={busy}
               placeholder="Role title"
-              style={{ minHeight: 0 }}
             />
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
+            <div className="seat-manager__preset-row">
               {ROLE_PRESETS.map((preset) => (
                 <button
                   key={preset}
                   type="button"
-                  className="pixel-button"
-                  style={{ fontSize: 7, padding: "4px 6px" }}
+                  className="pixel-button seat-manager__preset-btn"
                   disabled={busy}
                   onClick={() => onRoleTitleChange(preset)}
                 >
@@ -230,29 +203,66 @@ export default function SeatDetailPanel({
               ))}
             </div>
           </div>
-          <div>
-            <label className="hud-panel__label">Office room</label>
-            <input
-              className="pixel-input hud-panel__input"
-              value={effectiveOfficeRoom}
-              onChange={(event) => onOfficeRoomChange(event.target.value)}
-              disabled={busy}
-              placeholder="e.g. Research Room"
-              style={{ minHeight: 0 }}
-            />
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
-              {ROOM_PRESETS.map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  className="pixel-button"
-                  style={{ fontSize: 7, padding: "4px 6px" }}
-                  disabled={busy}
-                  onClick={() => onOfficeRoomChange(preset)}
-                >
-                  {preset}
-                </button>
-              ))}
+
+          <div className="seat-manager__form-grid">
+            <div>
+              <label className="hud-panel__label">Office</label>
+              <input
+                className="pixel-input hud-panel__input"
+                list="seat-manager-office-options"
+                value={effectiveOfficeName}
+                onChange={(event) => onOfficeNameChange(event.target.value)}
+                disabled={busy}
+                placeholder="e.g. Local Office"
+              />
+              <datalist id="seat-manager-office-options">
+                {officePresets.map((preset) => (
+                  <option key={preset} value={preset} />
+                ))}
+              </datalist>
+              <div className="seat-manager__preset-row">
+                {officePresets.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    className="pixel-button seat-manager__preset-btn"
+                    disabled={busy}
+                    onClick={() => onOfficeNameChange(preset)}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="hud-panel__label">Room</label>
+              <input
+                className="pixel-input hud-panel__input"
+                list="seat-manager-room-options"
+                value={effectiveOfficeRoom}
+                onChange={(event) => onOfficeRoomChange(event.target.value)}
+                disabled={busy}
+                placeholder="e.g. Research Room"
+              />
+              <datalist id="seat-manager-room-options">
+                {roomPresets.map((preset) => (
+                  <option key={preset} value={preset} />
+                ))}
+              </datalist>
+              <div className="seat-manager__preset-row">
+                {roomPresets.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    className="pixel-button seat-manager__preset-btn"
+                    disabled={busy}
+                    onClick={() => onOfficeRoomChange(preset)}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         </div>
@@ -264,8 +274,8 @@ export default function SeatDetailPanel({
           : effectiveSeatType === "agent"
             ? isAuggie
               ? "Agent seats are not supported with the Auggie provider. Switch to Worker mode to assign tasks."
-              : "Select an OpenClaw agent, choose a portrait, assign an office room, then save. Agents have their own workspace and session."
-            : "Select a portrait, set name, role, and office room, then save. Workers execute tasks from the main agent."}
+              : "Pick an OpenClaw agent, set the office + room, then save. Offices are now separate from rooms so agents can move between offices cleanly."
+            : "Set the seat name, role, office, and room, then save. Workers still execute tasks from the main agent."}
       </div>
 
       <SpritePreview
@@ -274,7 +284,7 @@ export default function SeatDetailPanel({
         onSelectSprite={onSpriteSelect}
       />
 
-      <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+      <div className="seat-manager__footer-actions">
         <button
           type="button"
           className="pixel-button"
@@ -283,7 +293,7 @@ export default function SeatDetailPanel({
         >
           Unassign
         </button>
-        <div style={{ display: "flex", gap: 8 }}>
+        <div className="seat-manager__footer-actions-right">
           <button type="button" className="pixel-button" onClick={onClose}>
             Close
           </button>

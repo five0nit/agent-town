@@ -35,6 +35,7 @@ export interface PersistedSeatConfig {
   label?: string;
   seatType?: SeatType;
   roleTitle?: string;
+  officeName?: string;
   officeRoom?: string;
   assigned?: boolean;
   spriteKey?: string;

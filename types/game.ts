@@ -51,6 +51,7 @@ export interface SeatState {
   /** "worker" = tool-slot for main agent; "agent" = independent OpenClaw agent. */
   seatType: SeatType;
   roleTitle?: string;
+  officeName?: string;
   officeRoom?: string;
   assigned?: boolean;
   spriteKey?: string;

@@ -82,6 +82,13 @@ export default function ConnectionPanel({
     ? `Connected office · ${subtitle}`
     : `Add or reconnect an office relay · ${subtitle}`;
   const visibleSeats = state.seats.filter((seat) => seat.assigned);
+  const officeNames = Array.from(
+    new Set(
+      visibleSeats
+        .map((seat) => seat.officeName?.trim())
+        .filter((office): office is string => Boolean(office)),
+    ),
+  );
   const roomNames = Array.from(
     new Set(
       visibleSeats
@@ -132,28 +139,31 @@ export default function ConnectionPanel({
           <div className="hud-panel__stack">
             <div className="hud-panel-card">
               <div className="hud-panel-card__eyebrow">Office layout</div>
-              <div className="hud-panel-card__title">Seat rooms and desk groups</div>
+              <div className="hud-panel-card__title">Office zones and desk groups</div>
               <div className="hud-panel-card__detail">
-                Create separate rooms and move seats between them from Team Management.
+                Create separate offices, nest rooms inside them, and move seats between both from
+                Team Management.
               </div>
             </div>
             <div className="hud-panel-card hud-panel-card--soft">
               <div className="hud-panel-card__eyebrow">Current map</div>
               <div className="hud-panel-card__title">
-                {roomNames.length ? `${roomNames.length} named rooms` : "No named rooms yet"}
+                {officeNames.length
+                  ? `${officeNames.length} offices · ${roomNames.length || 1} room${roomNames.length === 1 ? "" : "s"}`
+                  : "No named offices yet"}
               </div>
               <div className="hud-panel-card__detail">
-                {roomNames.length
-                  ? roomNames.join(" · ")
-                  : `${visibleSeats.length} active seats are still using the default room layout.`}
+                {officeNames.length
+                  ? `${officeNames.join(" · ")}${roomNames.length ? ` · Rooms: ${roomNames.join(" · ")}` : ""}`
+                  : `${visibleSeats.length} active seats are still using the default office layout.`}
               </div>
             </div>
             <div className="hud-panel-card hud-panel-card--soft">
               <div className="hud-panel-card__eyebrow">Assigned seats</div>
               <div className="hud-panel-card__title">{visibleSeats.length} visible agents</div>
               <div className="hud-panel-card__detail">
-                Open Team Management to rename agents, move them between rooms, and adjust office
-                presence.
+                Open Team Management to rename agents, move them between offices and rooms, and
+                adjust office presence.
               </div>
             </div>
             {onOpenManager ? (

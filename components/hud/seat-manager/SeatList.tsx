@@ -22,6 +22,13 @@ function seatTypeIcon(type: SeatType) {
   return type === "agent" ? "◆" : "●";
 }
 
+function seatPlacement(seat: SeatState) {
+  return (
+    [seat.officeName?.trim(), seat.officeRoom?.trim()].filter(Boolean).join(" · ") ||
+    "Default office"
+  );
+}
+
 interface SeatListProps {
   seats: SeatState[];
   selectedSeatId: string;
@@ -30,16 +37,7 @@ interface SeatListProps {
 
 export default function SeatList({ seats, selectedSeatId, onSelectSeat }: SeatListProps) {
   return (
-    <div
-      style={{
-        minHeight: 0,
-        overflowY: "auto",
-        display: "flex",
-        flexDirection: "column",
-        gap: 8,
-        paddingRight: 4,
-      }}
-    >
+    <div className="seat-manager__seat-list">
       {seats.map((seat, index) => {
         const active = seat.seatId === selectedSeatId;
         const statusLabel = seatStateLabel(seat);
@@ -51,23 +49,19 @@ export default function SeatList({ seats, selectedSeatId, onSelectSeat }: SeatLi
             onClick={() => onSelectSeat(seat)}
           >
             <div className="seat-card__info">
-              <div className={`seat-manager__portrait-frame seat-manager__portrait-frame--small`}>
+              <div className="seat-manager__portrait-frame seat-manager__portrait-frame--small">
                 {seat.assigned && seat.spritePath ? (
-                  <CharacterPortrait spritePath={seat.spritePath} name={seat.label} />
+                  <CharacterPortrait
+                    spritePath={seat.spritePath}
+                    avatarPath={seat.avatarPath}
+                    name={seat.label}
+                  />
                 ) : (
                   <span style={{ fontSize: 8, color: "var(--pixel-muted)" }}>EMPTY</span>
                 )}
               </div>
               <div style={{ minWidth: 0, flex: 1 }}>
-                <div
-                  style={{
-                    fontSize: 8,
-                    color: "var(--pixel-muted)",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 4,
-                  }}
-                >
+                <div className="seat-card__eyebrow">
                   <span
                     style={{
                       color:
@@ -78,22 +72,13 @@ export default function SeatList({ seats, selectedSeatId, onSelectSeat }: SeatLi
                   </span>
                   Seat {index + 1}
                 </div>
-                <div
-                  style={{
-                    fontSize: 10,
-                    marginTop: 4,
-                    whiteSpace: "nowrap",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                  }}
-                >
-                  {seat.assigned ? seat.label : "Vacant Seat"}
-                </div>
-                <div style={{ fontSize: 8, color: "var(--pixel-muted)", marginTop: 4 }}>
+                <div className="seat-card__name">{seat.assigned ? seat.label : "Vacant Seat"}</div>
+                <div className="seat-card__meta">
                   {seat.assigned
                     ? (seat.roleTitle ?? (seat.seatType === "agent" ? "Agent" : "Worker"))
                     : "Unassigned"}
                 </div>
+                <div className="seat-card__placement">{seatPlacement(seat)}</div>
               </div>
               <div
                 className={`seat-card__status ${statusLabel === "running" ? "seat-card__status--running" : ""}`}

@@ -189,32 +189,29 @@ function seatMachineMeta(seat: SeatState) {
   };
 }
 
-function seatRoomMeta(seat: SeatState) {
+function seatOfficeMeta(seat: SeatState) {
   const machine = seatMachineMeta(seat);
-  const roomName = seat.officeRoom?.trim();
-  if (!roomName) return machine;
+  const officeName = seat.officeName?.trim();
+  if (!officeName) return machine;
   return {
-    key: `${machine.key}::${roomName.toLowerCase()}`,
+    key: `${machine.key}::office::${officeName.toLowerCase()}`,
     tag: machine.tag,
-    title: roomName,
+    title: officeName,
     subtitle: machine.title,
   };
 }
 
-function seatMachineKey(seat: SeatState) {
-  return seatRoomMeta(seat).key;
-}
-
-function seatMachineTitle(seat: SeatState) {
-  return seatRoomMeta(seat).title;
-}
-
-function seatMachineSubtitle(seat: SeatState) {
-  return seatRoomMeta(seat).subtitle;
-}
-
-function seatMachineTag(seat: SeatState) {
-  return seatRoomMeta(seat).tag;
+function seatRoomMeta(seat: SeatState) {
+  const office = seatOfficeMeta(seat);
+  const roomName = seat.officeRoom?.trim();
+  return {
+    office,
+    key: roomName
+      ? `${office.key}::room::${roomName.toLowerCase()}`
+      : `${office.key}::room::default`,
+    title: roomName || "Open floor",
+    subtitle: roomName ? `${office.title} · ${office.subtitle}` : `${office.title} · Shared floor`,
+  };
 }
 
 function aggregateMetrics(metricsList: Array<SessionMetrics | undefined>) {
@@ -448,30 +445,64 @@ export default function OfficeSidebar({
     return map;
   }, [events, visibleSeats]);
 
-  const machineRooms = useMemo(() => {
+  const officeGroups = useMemo(() => {
     const grouped = new Map<
       string,
-      { key: string; title: string; subtitle: string; seats: SeatState[] }
+      {
+        key: string;
+        title: string;
+        subtitle: string;
+        tag: string;
+        seats: SeatState[];
+        rooms: Map<string, { key: string; title: string; subtitle: string; seats: SeatState[] }>;
+      }
     >();
     for (const seat of visibleSeats) {
-      const key = seatMachineKey(seat);
-      const existing = grouped.get(key);
-      if (existing) {
-        existing.seats.push(seat);
+      const office = seatOfficeMeta(seat);
+      const room = seatRoomMeta(seat);
+      const officeEntry =
+        grouped.get(office.key) ??
+        (() => {
+          const created = {
+            key: office.key,
+            title: office.title,
+            subtitle: office.subtitle,
+            tag: office.tag,
+            seats: [] as SeatState[],
+            rooms: new Map<
+              string,
+              { key: string; title: string; subtitle: string; seats: SeatState[] }
+            >(),
+          };
+          grouped.set(office.key, created);
+          return created;
+        })();
+
+      officeEntry.seats.push(seat);
+      const roomEntry = officeEntry.rooms.get(room.key);
+      if (roomEntry) {
+        roomEntry.seats.push(seat);
       } else {
-        grouped.set(key, {
-          key,
-          title: seatMachineTitle(seat),
-          subtitle: seatMachineSubtitle(seat),
+        officeEntry.rooms.set(room.key, {
+          key: room.key,
+          title: room.title,
+          subtitle: room.subtitle,
           seats: [seat],
         });
       }
     }
-    return [...grouped.values()].map((room) => ({
-      ...room,
+
+    return [...grouped.values()].map((office) => ({
+      ...office,
       metrics: aggregateMetrics(
-        room.seats.map((seat) => seat.contextMetrics ?? fallbackMetricsBySeatId.get(seat.seatId)),
+        office.seats.map((seat) => seat.contextMetrics ?? fallbackMetricsBySeatId.get(seat.seatId)),
       ),
+      rooms: [...office.rooms.values()].map((room) => ({
+        ...room,
+        metrics: aggregateMetrics(
+          room.seats.map((seat) => seat.contextMetrics ?? fallbackMetricsBySeatId.get(seat.seatId)),
+        ),
+      })),
     }));
   }, [fallbackMetricsBySeatId, visibleSeats]);
 
@@ -588,6 +619,7 @@ export default function OfficeSidebar({
                     tone={connection === "connected" ? "good" : "warn"}
                   />
                   <StatChip label="Agents" value={`${visibleSeats.length}`} />
+                  <StatChip label="Offices" value={`${officeGroups.length}`} />
                   <StatChip
                     label="Active"
                     value={`${counts.active + counts.warning}`}
@@ -625,152 +657,184 @@ export default function OfficeSidebar({
                 onToggle={toggleSection}
               >
                 <div className="office-sidebar__rooms">
-                  {machineRooms.map((room) => (
-                    <section className="office-sidebar__room" key={room.key}>
+                  {officeGroups.map((office) => (
+                    <section
+                      className="office-sidebar__room office-sidebar__room--office"
+                      key={office.key}
+                    >
                       <div className="office-sidebar__room-head">
                         <div>
-                          <div className="office-sidebar__room-tag">
-                            {seatMachineTag(room.seats[0])}
-                          </div>
-                          <div className="office-sidebar__room-title">{room.title}</div>
-                          <div className="office-sidebar__room-subtitle">{room.subtitle}</div>
+                          <div className="office-sidebar__room-tag">{office.tag}</div>
+                          <div className="office-sidebar__room-title">{office.title}</div>
+                          <div className="office-sidebar__room-subtitle">{office.subtitle}</div>
                         </div>
                         <div className="office-sidebar__badge-stack">
                           <span className="office-sidebar__metric-badge">
-                            {formatContextBadge(room.metrics)}
+                            {formatContextBadge(office.metrics)}
                           </span>
                           <span className="office-sidebar__metric-badge office-sidebar__metric-badge--cache">
-                            {formatCacheBadge(room.metrics)}
+                            {formatCacheBadge(office.metrics)}
                           </span>
                         </div>
                       </div>
                       <div className="office-sidebar__room-summary">
-                        <span>{formatContextDetail(room.metrics)}</span>
-                        <span>{formatCacheDetail(room.metrics)}</span>
+                        <span>{formatContextDetail(office.metrics)}</span>
+                        <span>{formatCacheDetail(office.metrics)}</span>
+                      </div>
+                      <div className="office-sidebar__office-summary">
+                        <span>
+                          {office.rooms.length} room{office.rooms.length === 1 ? "" : "s"}
+                        </span>
+                        <span>
+                          {office.seats.length} agent{office.seats.length === 1 ? "" : "s"}
+                        </span>
                       </div>
 
-                      <div className="office-sidebar__seat-list">
-                        {room.seats.map((seat) => {
-                          const tone = getSeatStatusTone(seat, nowMs);
-                          const expanded = expandedSeatId === seat.seatId;
-                          const seatMetrics =
-                            seat.contextMetrics ?? fallbackMetricsBySeatId.get(seat.seatId);
-                          const seatEvents = events.filter(
-                            (event) =>
-                              event.rosterKey === seat.agentConfig?.rosterKey ||
-                              event.profile === seat.agentConfig?.profile ||
-                              event.actorLabel === seat.label,
-                          );
-                          return (
-                            <article
-                              key={seat.seatId}
-                              className={`office-sidebar__seat-card office-sidebar__seat-card--${tone} ${expanded ? "office-sidebar__seat-card--expanded" : ""}`}
-                            >
-                              <button
-                                type="button"
-                                className="office-sidebar__seat-toggle"
-                                onClick={() =>
-                                  setExpandedSeatId((current) =>
-                                    current === seat.seatId ? null : seat.seatId,
-                                  )
-                                }
-                                aria-expanded={expanded}
-                              >
-                                <div className="office-sidebar__seat-topline">
-                                  <div className="office-sidebar__seat-name-row">
-                                    <span className="office-sidebar__seat-name">{seat.label}</span>
-                                    <span className={`hud-status hud-status--${tone}`}>
-                                      {formatSeatStatusLabel(seat, nowMs).toUpperCase()}
-                                    </span>
-                                  </div>
-                                  <span className="office-sidebar__seat-counter">
-                                    {formatActivityCounterLabel(seat, nowMs) ?? "Watching"}
-                                  </span>
-                                </div>
-                                <div className="office-sidebar__badge-row office-sidebar__badge-row--seat">
-                                  <span className="office-sidebar__metric-badge">
-                                    {formatContextBadge(seatMetrics)}
-                                  </span>
-                                  <span className="office-sidebar__metric-badge office-sidebar__metric-badge--cache">
-                                    {formatCacheBadge(seatMetrics)}
-                                  </span>
-                                </div>
-                                <div className="office-sidebar__seat-identity">
-                                  {agentIdentity(seat) ||
-                                    seat.roleTitle ||
-                                    "Telegram roster worker"}
-                                </div>
-                                <div className="office-sidebar__seat-task">
-                                  {seat.taskSnippet ??
-                                    seat.roleTitle ??
-                                    "Waiting for the next Telegram-triggered event"}
-                                </div>
-                              </button>
+                      {office.rooms.map((room) => (
+                        <div className="office-sidebar__subroom" key={room.key}>
+                          <div className="office-sidebar__subroom-head">
+                            <div>
+                              <div className="office-sidebar__subroom-title">{room.title}</div>
+                              <div className="office-sidebar__subroom-subtitle">
+                                {room.subtitle}
+                              </div>
+                            </div>
+                            <div className="office-sidebar__badge-row office-sidebar__badge-row--seat">
+                              <span className="office-sidebar__metric-badge">
+                                {formatContextBadge(room.metrics)}
+                              </span>
+                              <span className="office-sidebar__metric-badge office-sidebar__metric-badge--cache">
+                                {formatCacheBadge(room.metrics)}
+                              </span>
+                            </div>
+                          </div>
 
-                              {expanded ? (
-                                <div className="office-sidebar__seat-expanded">
-                                  <div className="office-sidebar__detail-grid">
-                                    <div>
-                                      <span className="office-sidebar__detail-label">
-                                        Current context
-                                      </span>
-                                      <span className="office-sidebar__detail-value">
-                                        {formatContextDetail(seatMetrics)}
+                          <div className="office-sidebar__seat-list">
+                            {room.seats.map((seat) => {
+                              const tone = getSeatStatusTone(seat, nowMs);
+                              const expanded = expandedSeatId === seat.seatId;
+                              const seatMetrics =
+                                seat.contextMetrics ?? fallbackMetricsBySeatId.get(seat.seatId);
+                              const seatEvents = events.filter(
+                                (event) =>
+                                  event.rosterKey === seat.agentConfig?.rosterKey ||
+                                  event.profile === seat.agentConfig?.profile ||
+                                  event.actorLabel === seat.label,
+                              );
+                              return (
+                                <article
+                                  key={seat.seatId}
+                                  className={`office-sidebar__seat-card office-sidebar__seat-card--${tone} ${expanded ? "office-sidebar__seat-card--expanded" : ""}`}
+                                >
+                                  <button
+                                    type="button"
+                                    className="office-sidebar__seat-toggle"
+                                    onClick={() =>
+                                      setExpandedSeatId((current) =>
+                                        current === seat.seatId ? null : seat.seatId,
+                                      )
+                                    }
+                                    aria-expanded={expanded}
+                                  >
+                                    <div className="office-sidebar__seat-topline">
+                                      <div className="office-sidebar__seat-name-row">
+                                        <span className="office-sidebar__seat-name">
+                                          {seat.label}
+                                        </span>
+                                        <span className={`hud-status hud-status--${tone}`}>
+                                          {formatSeatStatusLabel(seat, nowMs).toUpperCase()}
+                                        </span>
+                                      </div>
+                                      <span className="office-sidebar__seat-counter">
+                                        {formatActivityCounterLabel(seat, nowMs) ?? "Watching"}
                                       </span>
                                     </div>
-                                    <div>
-                                      <span className="office-sidebar__detail-label">
-                                        Memory cache
+                                    <div className="office-sidebar__badge-row office-sidebar__badge-row--seat">
+                                      <span className="office-sidebar__metric-badge">
+                                        {formatContextBadge(seatMetrics)}
                                       </span>
-                                      <span className="office-sidebar__detail-value">
-                                        {formatCacheDetail(seatMetrics)}
-                                      </span>
-                                    </div>
-                                    <div>
-                                      <span className="office-sidebar__detail-label">
-                                        Last action
-                                      </span>
-                                      <span className="office-sidebar__detail-value">
-                                        {formatLastActionSummary(seat) ?? "No recent event"}
+                                      <span className="office-sidebar__metric-badge office-sidebar__metric-badge--cache">
+                                        {formatCacheBadge(seatMetrics)}
                                       </span>
                                     </div>
-                                    <div>
-                                      <span className="office-sidebar__detail-label">
-                                        Model lane
-                                      </span>
-                                      <span className="office-sidebar__detail-value">
-                                        {[seatMetrics?.model, seatMetrics?.provider]
-                                          .filter(Boolean)
-                                          .join(" · ") || "Not reported yet"}
-                                      </span>
+                                    <div className="office-sidebar__seat-identity">
+                                      {agentIdentity(seat) ||
+                                        seat.roleTitle ||
+                                        "Telegram roster worker"}
                                     </div>
-                                  </div>
-                                  {seatEvents.length ? (
-                                    <div className="office-sidebar__seat-feed">
-                                      {seatEvents.slice(0, 3).map((event) => (
-                                        <div
-                                          className="office-sidebar__seat-feed-item"
-                                          key={event.id}
-                                        >
-                                          <div className="office-sidebar__seat-feed-head">
-                                            {officeEventHeadline(event)}
-                                          </div>
-                                          <div className="office-sidebar__seat-feed-meta">
-                                            {officeEventMeta(event)}
-                                          </div>
-                                          <div className="office-sidebar__seat-feed-detail">
-                                            {officeEventDetail(event)}
-                                          </div>
+                                    <div className="office-sidebar__seat-task">
+                                      {seat.taskSnippet ??
+                                        seat.roleTitle ??
+                                        "Waiting for the next Telegram-triggered event"}
+                                    </div>
+                                  </button>
+
+                                  {expanded ? (
+                                    <div className="office-sidebar__seat-expanded">
+                                      <div className="office-sidebar__detail-grid">
+                                        <div>
+                                          <span className="office-sidebar__detail-label">
+                                            Current context
+                                          </span>
+                                          <span className="office-sidebar__detail-value">
+                                            {formatContextDetail(seatMetrics)}
+                                          </span>
                                         </div>
-                                      ))}
+                                        <div>
+                                          <span className="office-sidebar__detail-label">
+                                            Memory cache
+                                          </span>
+                                          <span className="office-sidebar__detail-value">
+                                            {formatCacheDetail(seatMetrics)}
+                                          </span>
+                                        </div>
+                                        <div>
+                                          <span className="office-sidebar__detail-label">
+                                            Last action
+                                          </span>
+                                          <span className="office-sidebar__detail-value">
+                                            {formatLastActionSummary(seat) ?? "No recent event"}
+                                          </span>
+                                        </div>
+                                        <div>
+                                          <span className="office-sidebar__detail-label">
+                                            Model lane
+                                          </span>
+                                          <span className="office-sidebar__detail-value">
+                                            {[seatMetrics?.model, seatMetrics?.provider]
+                                              .filter(Boolean)
+                                              .join(" · ") || "Not reported yet"}
+                                          </span>
+                                        </div>
+                                      </div>
+                                      {seatEvents.length ? (
+                                        <div className="office-sidebar__seat-feed">
+                                          {seatEvents.slice(0, 3).map((event) => (
+                                            <div
+                                              className="office-sidebar__seat-feed-item"
+                                              key={event.id}
+                                            >
+                                              <div className="office-sidebar__seat-feed-head">
+                                                {officeEventHeadline(event)}
+                                              </div>
+                                              <div className="office-sidebar__seat-feed-meta">
+                                                {officeEventMeta(event)}
+                                              </div>
+                                              <div className="office-sidebar__seat-feed-detail">
+                                                {officeEventDetail(event)}
+                                              </div>
+                                            </div>
+                                          ))}
+                                        </div>
+                                      ) : null}
                                     </div>
                                   ) : null}
-                                </div>
-                              ) : null}
-                            </article>
-                          );
-                        })}
-                      </div>
+                                </article>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ))}
                     </section>
                   ))}
                 </div>

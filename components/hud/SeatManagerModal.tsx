@@ -16,6 +16,10 @@ const IS_AUGGIE = getAgentProvider() === "auggie";
 import SeatList from "./seat-manager/SeatList";
 import SeatDetailPanel from "./seat-manager/SeatDetailPanel";
 
+function cleanValue(value: string) {
+  return value.trim();
+}
+
 export default function SeatManagerModal({
   open,
   onClose,
@@ -30,6 +34,7 @@ export default function SeatManagerModal({
   const [draftSeatId, setDraftSeatId] = useState<string>("");
   const [name, setName] = useState("");
   const [roleTitle, setRoleTitle] = useState("");
+  const [officeName, setOfficeName] = useState("");
   const [officeRoom, setOfficeRoom] = useState("");
   const [spriteKey, setSpriteKey] = useState("");
   const [spritePath, setSpritePath] = useState("");
@@ -38,7 +43,6 @@ export default function SeatManagerModal({
   const [draftSeatType, setDraftSeatType] = useState<SeatType>("worker");
   const [draftAgentConfig, setDraftAgentConfig] = useState<AgentConfig | undefined>(undefined);
 
-  // Discovered OpenClaw agents
   const [discoveredAgents, setDiscoveredAgents] = useState<AgentConfig[]>([]);
   const [agentsLoading, setAgentsLoading] = useState(false);
 
@@ -46,6 +50,31 @@ export default function SeatManagerModal({
     () => seats.find((seat) => seat.seatId === selectedSeatId) ?? seats[0],
     [seats, selectedSeatId],
   );
+
+  const officeOptions = useMemo(
+    () =>
+      Array.from(
+        new Set(seats.map((seat) => cleanValue(seat.officeName ?? "")).filter(Boolean)),
+      ).sort((a, b) => a.localeCompare(b)),
+    [seats],
+  );
+
+  const roomOptions = useMemo(() => {
+    const currentOffice = cleanValue(
+      draftSeatId === selectedSeat?.seatId ? officeName : (selectedSeat?.officeName ?? ""),
+    );
+    return Array.from(
+      new Set(
+        seats
+          .filter((seat) => {
+            if (!currentOffice) return true;
+            return cleanValue(seat.officeName ?? "") === currentOffice;
+          })
+          .map((seat) => cleanValue(seat.officeRoom ?? ""))
+          .filter(Boolean),
+      ),
+    ).sort((a, b) => a.localeCompare(b));
+  }, [draftSeatId, officeName, seats, selectedSeat]);
 
   const fetchAgents = useCallback(async () => {
     setAgentsLoading(true);
@@ -86,6 +115,7 @@ export default function SeatManagerModal({
   const usingDraft = draftSeatId === selectedSeat.seatId;
   const effectiveName = usingDraft ? name : selectedSeat.assigned ? selectedSeat.label : "";
   const effectiveRoleTitle = usingDraft ? roleTitle : (selectedSeat.roleTitle ?? "");
+  const effectiveOfficeName = usingDraft ? officeName : (selectedSeat.officeName ?? "");
   const effectiveOfficeRoom = usingDraft ? officeRoom : (selectedSeat.officeRoom ?? "");
   const effectiveSpriteKey = usingDraft
     ? spriteKey
@@ -106,8 +136,8 @@ export default function SeatManagerModal({
   const busy = selectedSeat.status === "running" || selectedSeat.status === "returning";
 
   const canSaveBase = Boolean(
-    effectiveName.trim() &&
-    effectiveRoleTitle.trim() &&
+    cleanValue(effectiveName) &&
+    cleanValue(effectiveRoleTitle) &&
     effectiveSpriteKey &&
     effectiveSpritePath &&
     !busy,
@@ -121,6 +151,7 @@ export default function SeatManagerModal({
     setDraftSeatId(seat.seatId);
     setName(seat.assigned ? seat.label : "");
     setRoleTitle(seat.roleTitle ?? "");
+    setOfficeName(seat.officeName ?? "");
     setOfficeRoom(seat.officeRoom ?? "");
     const fallbackSprite =
       WORKER_SPRITES.find((sprite) => sprite.key === seat.spriteKey) ?? WORKER_SPRITES[0];
@@ -142,9 +173,10 @@ export default function SeatManagerModal({
     updateSeatConfig(selectedSeat.seatId, {
       assigned: true,
       seatType: effectiveSeatType,
-      label: effectiveName.trim(),
-      roleTitle: effectiveRoleTitle.trim(),
-      officeRoom: effectiveOfficeRoom.trim() || undefined,
+      label: cleanValue(effectiveName),
+      roleTitle: cleanValue(effectiveRoleTitle),
+      officeName: cleanValue(effectiveOfficeName) || undefined,
+      officeRoom: cleanValue(effectiveOfficeRoom) || undefined,
       spriteKey: effectiveSpriteKey,
       spritePath: effectiveSpritePath,
       avatarKey: effectiveAvatarKey || undefined,
@@ -184,18 +216,27 @@ export default function SeatManagerModal({
     }
   };
 
-  const handleNameChange = (value: string) => {
+  const ensureDraft = () => {
     if (!usingDraft) beginDraftForSeat(selectedSeat);
+  };
+
+  const handleNameChange = (value: string) => {
+    ensureDraft();
     setName(value);
   };
 
   const handleRoleTitleChange = (value: string) => {
-    if (!usingDraft) beginDraftForSeat(selectedSeat);
+    ensureDraft();
     setRoleTitle(value);
   };
 
+  const handleOfficeNameChange = (value: string) => {
+    ensureDraft();
+    setOfficeName(value);
+  };
+
   const handleOfficeRoomChange = (value: string) => {
-    if (!usingDraft) beginDraftForSeat(selectedSeat);
+    ensureDraft();
     setOfficeRoom(value);
   };
 
@@ -206,15 +247,14 @@ export default function SeatManagerModal({
     nextAvatarKey?: string,
     nextAvatarPath?: string,
   ) => {
-    if (!usingDraft) beginDraftForSeat(selectedSeat);
+    ensureDraft();
     setSpriteKey(nextSpriteKey);
     setSpritePath(nextSpritePath);
     setAvatarKey(nextAvatarKey ?? "");
     setAvatarPath(nextAvatarPath ?? "");
-    if (!effectiveName.trim()) setName(nextSpriteLabel);
+    if (!cleanValue(effectiveName)) setName(nextSpriteLabel);
   };
 
-  // Agents already assigned to other seats (can't double-assign)
   const usedAgentIds = new Set(
     seats
       .filter(
@@ -234,22 +274,19 @@ export default function SeatManagerModal({
       }}
     >
       <div className="seat-manager pixel-panel">
-        {/* Header */}
         <div className="seat-manager__header">
-          <div style={{ display: "flex", alignItems: "center", gap: 12, flex: 1, minWidth: 0 }}>
+          <div className="seat-manager__header-main">
             <div>
-              <div style={{ fontSize: 14, color: "var(--pixel-text)" }}>Team Management</div>
-              <div style={{ fontSize: 8, color: "var(--pixel-muted)", marginTop: 4 }}>
+              <div className="seat-manager__header-title">Team Management</div>
+              <div className="seat-manager__header-subtitle">
                 {seats.length} seats · {assignedCount} assigned · {seats.length - assignedCount}{" "}
                 empty
               </div>
             </div>
-            {/* Inline type switcher */}
-            <div style={{ display: "flex", gap: 2, marginLeft: "auto" }}>
+            <div className="seat-manager__type-switcher">
               <button
                 type="button"
                 className={`pixel-button ${effectiveSeatType === "worker" ? "pixel-button--primary" : ""}`}
-                style={{ fontSize: 7, padding: "3px 10px" }}
                 onClick={() => handleSwitchType("worker")}
                 disabled={busy}
               >
@@ -258,7 +295,6 @@ export default function SeatManagerModal({
               <button
                 type="button"
                 className={`pixel-button ${effectiveSeatType === "agent" ? "pixel-button--primary" : ""}`}
-                style={{ fontSize: 7, padding: "3px 10px" }}
                 onClick={() => handleSwitchType("agent")}
                 disabled={busy}
               >
@@ -268,8 +304,7 @@ export default function SeatManagerModal({
           </div>
           <button
             type="button"
-            className="pixel-icon-btn"
-            style={{ width: 38, height: 38, minWidth: 38, minHeight: 38 }}
+            className="pixel-icon-btn seat-manager__close-btn"
             onClick={onClose}
             title="Close"
             aria-label="Close seat manager"
@@ -288,12 +323,15 @@ export default function SeatManagerModal({
           selectedSeat={selectedSeat}
           effectiveName={effectiveName}
           effectiveRoleTitle={effectiveRoleTitle}
+          effectiveOfficeName={effectiveOfficeName}
           effectiveOfficeRoom={effectiveOfficeRoom}
           effectiveSpriteKey={effectiveSpriteKey}
           effectiveSpritePath={effectiveSpritePath}
           effectiveAvatarPath={effectiveAvatarPath}
           effectiveSeatType={effectiveSeatType}
           effectiveAgentConfig={effectiveAgentConfig}
+          officeOptions={officeOptions}
+          roomOptions={roomOptions}
           busy={busy}
           canSave={canSave}
           agentsLoading={agentsLoading}
@@ -301,6 +339,7 @@ export default function SeatManagerModal({
           usedAgentIds={usedAgentIds}
           onNameChange={handleNameChange}
           onRoleTitleChange={handleRoleTitleChange}
+          onOfficeNameChange={handleOfficeNameChange}
           onOfficeRoomChange={handleOfficeRoomChange}
           onSpriteSelect={handleSpriteSelect}
           onSelectAgent={handleSelectAgent}

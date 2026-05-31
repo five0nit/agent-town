@@ -4,7 +4,7 @@
   position: fixed;
   inset: 0;
   z-index: 100;
-  background: rgba(0, 0, 0, 0.75);
+  background: rgba(0, 0, 0, 0.78);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -13,16 +13,16 @@
 }
 
 .seat-manager {
-  width: min(1080px, 94vw);
-  height: min(680px, 88vh);
+  width: min(1120px, 95vw);
+  height: min(760px, 90vh);
   display: grid;
-  grid-template-columns: 320px 1fr;
-  grid-template-rows: auto 1fr;
-  gap: 12px;
+  grid-template-columns: minmax(280px, 320px) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 14px;
   padding: 28px 22px 22px;
   pointer-events: auto;
   position: relative;
-  background: var(--window-frame-surface);
+  background: linear-gradient(180deg, rgba(74, 58, 89, 0.98), rgba(45, 31, 56, 0.98));
   border: 0;
   box-shadow:
     0 0 0 3px var(--window-frame-dark),
@@ -65,13 +65,110 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  border-bottom: 2px solid var(--window-frame-mid);
-  padding-bottom: 10px;
+  border-bottom: 2px solid rgba(255, 255, 255, 0.1);
+  padding-bottom: 12px;
+}
+
+.seat-manager__header-main {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex: 1;
+  min-width: 0;
+}
+
+.seat-manager__header-title {
+  font-size: 14px;
+  color: var(--pixel-text);
+}
+
+.seat-manager__header-subtitle {
+  font-size: 8px;
+  color: var(--pixel-muted);
+  margin-top: 4px;
+}
+
+.seat-manager__type-switcher {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.seat-manager__type-switcher .pixel-button {
+  font-size: 7px;
+  padding: 4px 10px;
+}
+
+.seat-manager__close-btn {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+}
+
+.seat-manager__seat-list {
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 4px;
+}
+
+.seat-manager__detail-panel {
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: 12px;
+}
+
+.seat-manager__detail-hero {
+  display: grid;
+  grid-template-columns: minmax(220px, 260px) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.seat-manager__hero-copy {
+  gap: 10px;
+}
+
+.seat-manager__hero-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.seat-manager__hero-title {
+  font-size: 12px;
+}
+
+.seat-manager__hero-meta {
+  font-size: 8px;
+  color: var(--pixel-muted);
+  margin-top: 4px;
+}
+
+.seat-manager__status-chip {
+  font-size: 7px;
+  padding: 4px 8px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--pixel-text);
+  border-radius: var(--pixel-radius-sm);
+  text-transform: uppercase;
+}
+
+.seat-manager__form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
 }
 
 .seat-manager__portrait-frame {
   border: 2px solid rgba(123, 87, 79, 0.45);
-  background: rgba(34, 24, 44, 0.72);
+  background: rgba(26, 16, 36, 0.72);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -85,7 +182,27 @@
 }
 
 .seat-manager__portrait-frame--large {
-  min-height: 260px;
+  min-height: 280px;
+}
+
+.seat-manager__muted-input {
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  font-size: 8px;
+  color: var(--pixel-muted);
+}
+
+.seat-manager__preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.seat-manager__preset-btn {
+  font-size: 7px;
+  padding: 4px 6px;
 }
 
 .seat-manager__sprite-grid {
@@ -116,6 +233,15 @@
   cursor: pointer;
   font-family: var(--pixel-font);
   color: var(--pixel-text);
+  transition:
+    transform 0.15s ease,
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+
+.seat-card:hover {
+  transform: translateY(-1px);
+  border-color: rgba(201, 162, 39, 0.45);
 }
 
 .seat-card--active {
@@ -129,12 +255,43 @@
   gap: 10px;
 }
 
+.seat-card__eyebrow,
+.seat-card__meta,
+.seat-card__placement {
+  font-size: 8px;
+  color: var(--pixel-muted);
+}
+
+.seat-card__eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.seat-card__name {
+  font-size: 10px;
+  margin-top: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.seat-card__meta,
+.seat-card__placement {
+  margin-top: 4px;
+}
+
+.seat-card__placement {
+  color: #d6be8a;
+}
+
 .seat-card__status {
   font-size: 7px;
   padding: 4px 6px;
   background: rgba(255, 255, 255, 0.06);
   border-radius: var(--pixel-radius-sm);
   flex-shrink: 0;
+  text-transform: uppercase;
 }
 
 .seat-card__status--running {
@@ -145,6 +302,7 @@
   font-size: 8px;
   color: var(--pixel-muted);
   margin-top: 8px;
+  line-height: 1.45;
 }
 
 .seat-hint {
@@ -153,4 +311,75 @@
   padding: 10px;
   font-size: 8px;
   color: var(--pixel-muted);
+  line-height: 1.55;
+}
+
+.seat-manager__footer-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.seat-manager__footer-actions-right {
+  display: flex;
+  gap: 8px;
+}
+
+@media (max-width: 980px) {
+  .seat-manager {
+    width: min(98vw, 1120px);
+    height: min(92vh, 900px);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(180px, 240px) minmax(0, 1fr);
+  }
+
+  .seat-manager__detail-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .seat-manager__portrait-frame--large {
+    min-height: 220px;
+  }
+}
+
+@media (max-width: 720px) {
+  .seat-manager-overlay {
+    padding: 8px;
+    align-items: stretch;
+  }
+
+  .seat-manager {
+    width: 100%;
+    height: 100%;
+    padding: 18px 14px 14px;
+    gap: 10px;
+    grid-template-rows: auto minmax(150px, 220px) minmax(0, 1fr);
+  }
+
+  .seat-manager__header,
+  .seat-manager__header-main,
+  .seat-manager__hero-head,
+  .seat-manager__footer-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .seat-manager__type-switcher,
+  .seat-manager__footer-actions-right {
+    width: 100%;
+  }
+
+  .seat-manager__type-switcher .pixel-button,
+  .seat-manager__footer-actions-right .pixel-button,
+  .seat-manager__footer-actions > .pixel-button {
+    flex: 1;
+  }
+
+  .seat-manager__form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .seat-manager__sprite-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

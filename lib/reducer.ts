@@ -135,6 +135,7 @@ export function mergeDiscoveredSeats(
         (assigned ? (seatType === "agent" ? "Independent Agent" : "Worker") : undefined))
       : (stored?.roleTitle ??
         (assigned ? (seatType === "agent" ? "Independent Agent" : "Worker") : undefined));
+    const officeName = stored?.officeName;
     const officeRoom = stored?.officeRoom;
 
     return {
@@ -142,6 +143,7 @@ export function mergeDiscoveredSeats(
       label,
       seatType,
       roleTitle,
+      officeName,
       officeRoom,
       assigned,
       spriteKey: assigned ? spriteKey : undefined,

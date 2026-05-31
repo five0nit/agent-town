@@ -1,6 +1,6 @@
 {
   "name": "telegram-agent-office",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Telegram-first pixel office for visually tracking Mike's agents and statuses",
   "private": true,
   "license": "UNLICENSED",

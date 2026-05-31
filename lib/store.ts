@@ -254,6 +254,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       label: seat.label,
       seatType: seat.seatType,
       roleTitle: seat.roleTitle,
+      officeName: seat.officeName,
       officeRoom: seat.officeRoom,
       assigned: seat.assigned,
       spriteKey: seat.spriteKey,
